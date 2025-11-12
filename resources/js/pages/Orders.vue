@@ -174,7 +174,8 @@
               @click="printReceipt(selectedOrder)"
               class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm"
             >
-              Print Receipt
+              <span v-if="loadingPrint">Printing...</span>
+              <span v-else>Print Receipt</span>
             </button>
             <button
               @click="showDetailsModal = false"
@@ -220,11 +221,17 @@ const props = defineProps<{
   orders: Order[]
 }>()
 
+// Debug: Check what orders data is received in frontend
+console.log('Orders received in frontend:', {
+  totalOrders: props.orders?.length || 0,
+  ordersData: props.orders
+})
+
 // State
 const showDetailsModal = ref(false)
 const selectedOrder = ref<Order | null>(null)
-const dateFrom = ref<string>(new Date().toISOString().slice(0, 16))
-const dateTo = ref<string>(new Date().toISOString().slice(0, 16))
+const dateFrom = ref<string>('')
+const dateTo = ref<string>('')
 
 // Computed property for filtered orders
 const filteredOrders = computed(() => {
@@ -232,16 +239,25 @@ const filteredOrders = computed(() => {
     return props.orders
   }
 
-  return props.orders.filter((order: Order) => {
+  const filtered = props.orders.filter((order: Order) => {
     const orderDate = new Date(order.created_at)
-    const fromDate = dateFrom.value ? new Date(dateFrom.value + ':00Z') : null
-    const toDate = dateTo.value ? new Date(dateTo.value + ':00Z') : null
+    const fromDate = dateFrom.value ? new Date(dateFrom.value + 'T00:00:00+01:00') : null
+    const toDate = dateTo.value ? new Date(dateTo.value + 'T23:59:59+01:00') : null
 
     const isAfterFrom = !fromDate || orderDate >= fromDate
     const isBeforeTo = !toDate || orderDate <= toDate
 
     return isAfterFrom && isBeforeTo
   })
+
+  console.log('Orders filtered:', {
+    original: props.orders?.length || 0,
+    filtered: filtered.length,
+    dateFrom: dateFrom.value,
+    dateTo: dateTo.value
+  })
+
+  return filtered
 })
 
 const formatDate = (date: string) => {
@@ -250,7 +266,8 @@ const formatDate = (date: string) => {
     month: 'long',
     day: 'numeric',
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
+    timeZone: 'Europe/Paris'
   })
 }
 
@@ -282,7 +299,7 @@ const printReceipt = async (order: Order) => {
               body {
                 margin: 0;
                 padding: 10px;
-                font-family: 'Courier New', monospace;
+                font-family: 'Arial', 'Helvetica', sans-serif;
                 font-size: 14px;
               }
               .receipt {
@@ -458,7 +475,7 @@ const printFilteredReceipt = async () => {
               body {
                 margin: 0;
                 padding: 10px;
-                font-family: 'Courier New', monospace;
+                font-family: 'Arial', 'Helvetica', sans-serif;
                 font-size: 14px;
               }
               .receipt {
@@ -518,8 +535,8 @@ const printFilteredReceipt = async () => {
               <div class="header">
                 <h2>SALADAY</h2>
                 <p>Filtered Orders Report</p>
-                <p>From: ${new Date(receipt.date_range.from).toLocaleDateString('fr-FR')} ${new Date(receipt.date_range.from).toLocaleTimeString('fr-FR')}</p>
-                <p>To: ${new Date(receipt.date_range.to).toLocaleDateString('fr-FR')}   ${new Date(receipt.date_range.to).toLocaleTimeString('fr-FR')}</p>
+                <p>From: ${new Date(receipt.date_range.from).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })} ${new Date(receipt.date_range.from).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
+                <p>To: ${new Date(receipt.date_range.to).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}   ${new Date(receipt.date_range.to).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
                 <p>Total Orders: ${receipt.order_count}</p>
               </div>
 

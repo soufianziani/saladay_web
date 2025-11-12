@@ -1,16 +1,26 @@
+
 <template>
     <div class="min-h-screen bg-gray-50">
         <!-- Header -->
         <header class="bg-white shadow-sm">
             <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
                 <h1 class="text-2xl font-semibold text-gray-900">Order Management</h1>
-                <Link
-                    href="/orders"
-                    class="flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:outline-none"
-                >
-                    <FileText class="mr-2 h-5 w-5" />
-                    Orders History
-                </Link>
+                <div class="flex items-center space-x-3">
+                    <Link
+                        href="/personal-invoice"
+                        class="flex items-center rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700 focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:outline-none"
+                    >
+                        <FileText class="mr-2 h-5 w-5" />
+                        Personal Invoice
+                    </Link>
+                    <Link
+                        href="/orders"
+                        class="flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:outline-none"
+                    >
+                        <FileText class="mr-2 h-5 w-5" />
+                        Orders History
+                    </Link>
+                </div>
             </div>
         </header>
 
@@ -36,8 +46,8 @@
                                 :key="category.id"
                                 @click="selectedCategory = category.id"
                                 :class="[
-                                    'rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap',
-                                    selectedCategory === category.id ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200',
+                                    'rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap text-white',
+                                    selectedCategory === category.id ? getCategoryColor(category.name) : getCategoryColor(category.name) + ' opacity-70 hover:opacity-100',
                                 ]"
                             >
                                 {{ category.name }}
@@ -46,13 +56,19 @@
                     </div>
 
                     <!-- Products Grid -->
-                    <div class="overflow-y-auto rounded-lg bg-white p-4 shadow-sm" style="max-height: 70vh">
-                        <h2 class="mb-4 text-lg text-black font-medium">Products</h2>
+                    <div 
+                        class="overflow-y-auto rounded-lg bg-gray-100 p-4 shadow-sm" 
+                        style="max-height: 70vh"
+                    >
+                        <h2 class="mb-4 text-lg font-medium text-black">Products</h2>
                         <div class="grid grid-cols-4 gap-3 sm:grid-cols-5 md:grid-cols-6">
                             <div
                                 v-for="product in filteredProducts"
                                 :key="product.id"
-                                class="relative cursor-pointer overflow-hidden rounded-lg border bg-white transition-shadow hover:shadow-md"
+                                :class="[
+                                    'relative cursor-pointer overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
+                                    product.category ? getCategoryColor(product.category.name) : 'bg-gray-500'
+                                ]"
                             >
                                 <!-- Remove from cart button (top-left) -->
                                 <button
@@ -78,9 +94,9 @@
                                     </div>
                                 </div>
                                 <div class="p-2">
-                                    <h3 class="truncate font-bold text-xl 0 text-gray-900">{{ product.name }}</h3>
+                                    <h3 class="truncate font-bold text-xl text-white">{{ product.name }}</h3>
                                     <div class="mt-1 flex items-center justify-between">
-                                        <p class=" font-medium text-gray-900">{{ formatPrice(product.price) }}</p>
+                                        <p class="font-medium text-white">{{ formatPrice(product.price) }}</p>
                                     </div>
                                     <!-- Quantity controls -->
                                     <div v-if="getProductQuantity(product.id) > 0" class="mt-1 flex items-center justify-between">
@@ -98,188 +114,213 @@
                     </div>
                 </div>
 
-                <!-- Cart and Payment Section -->
-                <div class="sticky top-6 space-y-6">
-                    <!-- Cart -->
-                    <div class="rounded-xl border border-gray-100 bg-white p-5 text-black shadow-xs">
-                        <h2 class="mb-4 flex items-center text-xl font-semibold">
-                            <ShoppingCart class="mr-2 h-5 w-5 text-gray-500" />
-                            Shopping Cart
-                        </h2>
-
-                        <div v-if="cart.length === 0" class="py-8 text-center">
-                            <ShoppingCart class="mx-auto h-12 w-12 text-gray-300" />
-                            <p class="mt-3 text-gray-500">Your cart is empty</p>
-                        </div>
-
-                        <transition-group name="fade" tag="div" class="space-y-4">
-                            <div v-for="item in cart" :key="item.product.id" class="flex items-center justify-between border-b border-gray-100 pb-4">
+                <!-- Payment Section -->
+                <div class="sticky top-6">
+                    <div class="flex items-center justify-between rounded-lg border-2 border-blue-200 bg-blue-50 p-4 transition-colors hover:bg-blue-100">
                                 <div class="flex items-center space-x-3">
-                                    <div class="h-16 w-16 overflow-hidden rounded-lg bg-gray-100">
-                                        <img
-                                            v-if="item.product.image_url"
-                                            :src="item.product.image_url"
-                                            :alt="item.product.name"
-                                            class="h-full w-full object-cover"
-                                        />
-                                        <div v-else class="flex h-full w-full items-center justify-center">
-                                            <Image class="h-8 w-8 text-gray-400" />
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <h3 class="text-sm font-medium text-gray-900">{{ item.product.name }}</h3>
-                                        <p class="text-sm text-gray-500">{{ formatPrice(item.product.price) }}</p>
-                                    </div>
-                                </div>
-
-                                <div class="flex items-center space-x-3">
-                                    <button
-                                        @click.stop="decrementQuantity(item)"
-                                        class="rounded-full p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
-                                    >
-                                        <Minus class="h-5 w-5" />
-                                    </button>
-                                    <span class="w-6 text-center text-sm font-medium">{{ item.quantity }}</span>
-                                    <button
-                                        @click.stop="incrementQuantity(item)"
-                                        class="rounded-full p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
-                                    >
-                                        <Plus class="h-5 w-5" />
-                                    </button>
-                                </div>
-                            </div>
-                        </transition-group>
-
-                        <!-- Discount Toggles -->
-                        <div class="space-y-3 pt-3">
-                            <!-- Custom Discount -->
-                            <div class="flex items-center justify-between rounded-lg p-3 transition-colors hover:bg-gray-50">
-                                <div class="flex items-center space-x-3">
-                                    <div class="flex h-6 w-6 items-center justify-center rounded-full bg-green-100">
-                                        <Tag class="h-4 w-4 text-green-600" />
+                                    <div class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500">
+                                        <FileText class="h-5 w-5 text-white" />
                                     </div>
                                     <div class="space-y-1">
-                                        <span class="text-sm font-medium">Custom Discount</span>
-                                        <div class="flex items-center">
-                                            <input
-                                                type="number"
-                                                v-model="customDiscountPercentage"
-                                                :disabled="!customDiscount"
-                                                class="mr-1 w-12 rounded border border-gray-300 p-1 text-xs"
-                                                min="0"
-                                                max="100"
-                                                step="1"
-                                            />
-                                            <span class="text-xs text-gray-500">%</span>
-                                        </div>
+                                        <span class="text-base font-semibold text-blue-900">Save Order to Database</span>
+                                        <span class="text-sm text-blue-700">Toggle to save orders or just print receipts</span>
+                                        <span class="text-xs text-blue-600">Status: {{ saveOrder ? 'SAVING ORDERS' : 'RECEIPT ONLY' }}</span>
                                     </div>
                                 </div>
-                                <div @click="toggleCustomDiscount" class="cursor-pointer">
+                                <div @click="toggleSaveOrder" class="cursor-pointer">
                                     <div
                                         :class="[
-                                            'flex h-5 w-10 items-center rounded-full transition-colors duration-300',
-                                            customDiscount ? 'justify-end bg-green-500' : 'justify-start bg-gray-200',
+                                            'flex h-6 w-12 items-center rounded-full transition-colors duration-300',
+                                            saveOrder ? 'justify-end bg-green-500' : 'justify-start bg-gray-300',
                                         ]"
                                     >
-                                        <div class="mx-0.5 h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
+                                        <div class="mx-0.5 h-5 w-5 transform rounded-full bg-white shadow-lg transition-transform duration-300"></div>
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between rounded-lg p-3 transition-colors hover:bg-gray-50">
-                                <div class="flex items-center space-x-3">
-                                    <img src="/assets/canzi.png" alt="Canzi" class="h-6 w-6 object-contain" />
-                                    <div class="space-y-1">
-                                        <span class="text-sm font-medium">{{ canziDiscount ? 'Canzi Commande' : 'Canzi' }}</span>
-                                        <div class="flex items-center">
-                                            <input
-                                                type="number"
-                                                v-model="canziDiscountPercentage"
-                                                class="mr-1 w-12 rounded border border-gray-300 p-1 text-xs"
-                                                min="0"
-                                                max="100"
-                                                step="1"
-                                            />
-                                            <span class="text-xs text-gray-500">%</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div @click="toggleCanziDiscount" class="cursor-pointer">
-                                    <div
-                                        :class="[
-                                            'flex h-5 w-10 items-center rounded-full transition-colors duration-300',
-                                            canziDiscount ? 'justify-end bg-green-500' : 'justify-start bg-gray-200',
-                                        ]"
-                                    >
-                                        <div class="mx-0.5 h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="flex items-center justify-between rounded-lg p-3 transition-colors hover:bg-gray-50">
-                                <div class="flex items-center space-x-3">
-                                    <img src="/assets/glovo.png" alt="Glovo" class="h-6 w-6 object-contain" />
-                                    <div class="space-y-1">
-                                        <span class="text-sm font-medium">{{ glovoDiscount ? 'Glovo Commande' : 'Glovo' }}</span>
-                                        <div class="flex items-center">
-                                            <input
-                                                type="number"
-                                                v-model="glovoDiscountPercentage"
-                                                class="mr-1 w-12 rounded border border-gray-300 p-1 text-xs"
-                                                min="0"
-                                                max="100"
-                                                step="1"
-                                            />
-                                            <span class="text-xs text-gray-500">%</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div @click="toggleGlovoDiscount" class="cursor-pointer">
-                                    <div
-                                        :class="[
-                                            'flex h-5 w-10 items-center rounded-full transition-colors duration-300',
-                                            glovoDiscount ? 'justify-end bg-green-500' : 'justify-start bg-gray-200',
-                                        ]"
-                                    >
-                                        <div class="mx-0.5 h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Summary -->
-                        <div class="space-y-3 pt-2">
-                            <div class="flex justify-between text-sm">
-                                <span class="text-gray-500">Subtotal</span>
-                                <span class="font-medium">{{ formatPrice(subtotal) }}</span>
-                            </div>
-                            <div v-if="canziDiscount || glovoDiscount || customDiscount" class="flex justify-between text-sm text-green-600">
-                                <span>Discount</span>
-                                <span>-{{ formatPrice(discountAmount) }}</span>
-                            </div>
-                            <div class="flex justify-between text-sm font-medium">
-                                <span class="text-gray-500">Total</span>
-                                <span class="font-medium">{{ formatPrice(total) }}</span>
-                            </div>
-                            <div v-if="canziDiscount" class="flex items-center text-sm text-green-600">
-                                <span>{{ canziDiscount ? 'Canzi Commande' : 'Canzi' }} ({{ canziDiscountPercentage }}%) will be applied</span>
-                            </div>
-                            <div v-if="glovoDiscount" class="flex items-center text-sm text-green-600">
-                                <span>{{ glovoDiscount ? 'Glovo Commande' : 'Glovo' }} ({{ glovoDiscountPercentage }}%) will be applied</span>
-                            </div>
-                            <div v-if="customDiscount" class="flex items-center text-sm text-green-600">
-                                <span>Custom Discount ({{ customDiscountPercentage }}%) will be applied</span>
-                            </div>
-                        </div>
-                    </div>
-
                     <!-- Payment -->
                     <div class="rounded-xl border border-gray-100 bg-white p-5 text-black shadow-xs">
-                        <h2 class="mb-4 flex items-center text-xl font-semibold">
-                            <CreditCard class="mr-2 h-5 w-5 text-gray-500" />
-                            Payment
-                        </h2>
-
+                        <div class="mb-4 flex items-center justify-between">
+                            <h2 class="flex items-center text-xl font-semibold">
+                                <CreditCard class="mr-2 h-5 w-5 text-gray-500" />
+                                Payment
+                            </h2>
+                            <!-- Shopping Cart Icon -->
+                            <button
+                                @click="showCartModal = true"
+                                class="relative flex items-center justify-center rounded-full bg-green-100 p-3 text-green-600 transition-colors hover:bg-green-200"
+                            >
+                                <ShoppingCart class="h-6 w-6" />
+                                <span v-if="cart.length > 0" class="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white">
+                                    {{ cart.length }}
+                                </span>
+                            </button>
+                        </div>
+                        
                         <div class="space-y-5">
+                            <!-- Save Order Toggle -->
+                            
+
+                            <!-- Total Display -->
+                            <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                                <span class="text-lg font-semibold text-gray-700">Total</span>
+                                <span class="text-xl font-bold text-green-600">{{ formatPrice(total) }}</span>
+                            </div>
+
+                            <!-- Discount Toggles -->
+                            <div class="space-y-3">
+                                <!-- Custom Discount -->
+                                <div class="flex items-center justify-between rounded-lg p-3 transition-colors hover:bg-gray-50">
+                                    <div class="flex items-center space-x-3">
+                                        <div class="flex h-6 w-6 items-center justify-center rounded-full bg-green-100">
+                                            <Tag class="h-4 w-4 text-green-600" />
+                                        </div>
+                                        <div class="space-y-1">
+                                            <span class="text-sm font-medium">Custom Discount</span>
+                                            <div class="flex items-center">
+                                                <input
+                                                    type="number"
+                                                    v-model="customDiscountPercentage"
+                                                    :disabled="!customDiscount"
+                                                    class="mr-1 w-12 rounded border border-gray-300 p-1 text-xs"
+                                                    min="0"
+                                                    max="100"
+                                                    step="1"
+                                                />
+                                                <span class="text-xs text-gray-500">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div @click="toggleCustomDiscount" class="cursor-pointer">
+                                        <div
+                                            :class="[
+                                                'flex h-5 w-10 items-center rounded-full transition-colors duration-300',
+                                                customDiscount ? 'justify-end bg-green-500' : 'justify-start bg-gray-200',
+                                            ]"
+                                        >
+                                            <div class="mx-0.5 h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Canzi, Glovo and Ohay Discounts -->
+                                <div class="grid grid-cols-3 gap-3">
+                                    <!-- Canzi Discount -->
+                                    <div 
+                                        @click="toggleCanziDiscount"
+                                        :class="[
+                                            'flex items-center justify-between rounded-lg p-3 transition-colors cursor-pointer',
+                                            canziDiscount ? 'bg-red-100 border border-red-200' : 'hover:bg-gray-50'
+                                        ]"
+                                    >
+                                        <div class="flex items-center space-x-2">
+                                            <img src="/assets/canzi.png" alt="Canzi" class="h-5 w-5 object-contain" />
+                                            <div class="space-y-1">
+                                                <span class="text-xs font-medium">{{ canziDiscount ? 'Canzi Commande' : 'Canzi' }}</span>
+                                                <div class="flex items-center">
+                                                    <input
+                                                        type="number"
+                                                        v-model="canziDiscountPercentage"
+                                                        @click.stop
+                                                        class="mr-1 w-10 rounded border border-gray-300 p-1 text-xs"
+                                                        min="0"
+                                                        max="100"
+                                                        step="1"
+                                                    />
+                                                    <span class="text-xs text-gray-500">%</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="cursor-pointer">
+                                            <div
+                                                :class="[
+                                                    'flex h-4 w-8 items-center rounded-full transition-colors duration-300',
+                                                    canziDiscount ? 'justify-end bg-red-500' : 'justify-start bg-gray-200',
+                                                ]"
+                                            >
+                                                <div class="mx-0.5 h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Glovo Discount -->
+                                    <div 
+                                        @click="toggleGlovoDiscount"
+                                        :class="[
+                                            'flex items-center justify-between rounded-lg p-3 transition-colors cursor-pointer',
+                                            glovoDiscount ? 'bg-yellow-100 border border-yellow-200' : 'hover:bg-gray-50'
+                                        ]"
+                                    >
+                                        <div class="flex items-center space-x-2">
+                                            <img src="/assets/glovo.png" alt="Glovo" class="h-5 w-5 object-contain" />
+                                            <div class="space-y-1">
+                                                <span class="text-xs font-medium">{{ glovoDiscount ? 'Glovo Commande' : 'Glovo' }}</span>
+                                                <div class="flex items-center">
+                                                    <input
+                                                        type="number"
+                                                        v-model="glovoDiscountPercentage"
+                                                        @click.stop
+                                                        class="mr-1 w-10 rounded border border-gray-300 p-1 text-xs"
+                                                        min="0"
+                                                        max="100"
+                                                        step="1"
+                                                    />
+                                                    <span class="text-xs text-gray-500">%</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="cursor-pointer">
+                                            <div
+                                                :class="[
+                                                    'flex h-4 w-8 items-center rounded-full transition-colors duration-300',
+                                                    glovoDiscount ? 'justify-end bg-yellow-500' : 'justify-start bg-gray-200',
+                                                ]"
+                                            >
+                                                <div class="mx-0.5 h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Ohay Discount -->
+                                    <div 
+                                        @click="toggleOhayDiscount"
+                                        :class="[
+                                            'flex items-center justify-between rounded-lg p-3 transition-colors cursor-pointer',
+                                            ohayDiscount ? 'bg-orange-100 border border-orange-200' : 'hover:bg-gray-50'
+                                        ]"
+                                    >
+                                        <div class="flex items-center space-x-2">
+                                            <img src="/assets/ohay.png" alt="Ohay" class="h-5 w-5 object-contain" />
+                                            <div class="space-y-1">
+                                                <span class="text-xs font-medium">{{ ohayDiscount ? 'Ohay Commande' : 'Ohay' }}</span>
+                                                <div class="flex items-center">
+                                                    <input
+                                                        type="number"
+                                                        v-model="ohayDiscountPercentage"
+                                                        @click.stop
+                                                        class="mr-1 w-10 rounded border border-gray-300 p-1 text-xs"
+                                                        min="0"
+                                                        max="100"
+                                                        step="1"
+                                                    />
+                                                    <span class="text-xs text-gray-500">%</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="cursor-pointer">
+                                            <div
+                                                :class="[
+                                                    'flex h-4 w-8 items-center rounded-full transition-colors duration-300',
+                                                    ohayDiscount ? 'justify-end bg-orange-500' : 'justify-start bg-gray-200',
+                                                ]"
+                                            >
+                                                <div class="mx-0.5 h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform duration-300"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div>
                                 <label class="mb-2 block text-sm font-medium text-gray-700">Amount Received</label>
                                 <div class="relative">
@@ -379,13 +420,15 @@
                         <div class="space-y-4">
                             <div class="border-b border-gray-100 pb-4">
                                 <h4 class="mb-3 text-sm font-medium text-gray-600">Order Items</h4>
-                                <div v-for="item in cart" :key="item.product.id" class="mb-2 flex justify-between">
-                                    <div class="-mx-2 flex w-full justify-between rounded-lg p-2 transition-colors hover:bg-gray-50">
-                                        <div class="text-sm text-gray-600">
-                                            <div>{{ item.product.name }}</div>
-                                            <div class="text-xs text-gray-500">{{ item.quantity }} x {{ formatPrice(item.product.price) }}</div>
+                                <div class="max-h-64 overflow-y-auto">
+                                    <div v-for="item in cart" :key="item.product.id" class="mb-2 flex justify-between">
+                                        <div class="-mx-2 flex w-full justify-between rounded-lg p-2 transition-colors hover:bg-gray-50">
+                                            <div class="text-sm text-gray-600">
+                                                <div>{{ item.product.name }}</div>
+                                                <div class="text-xs text-gray-500">{{ item.quantity }} x {{ formatPrice(item.product.price) }}</div>
+                                            </div>
+                                            <span class="text-sm font-medium">{{ formatPrice(item.product.price * item.quantity) }}</span>
                                         </div>
-                                        <span class="text-sm font-medium">{{ formatPrice(item.product.price * item.quantity) }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -499,6 +542,82 @@
             </div>
         </div>
 
+        <!-- Cart Modal -->
+        <div v-if="showCartModal" class="fixed inset-0 z-50 transition-opacity duration-300 ease-out">
+            <!-- Backdrop -->
+            <div class="absolute inset-0 bg-black/30 backdrop-blur-sm transition-all duration-300" @click="showCartModal = false"></div>
+            <!-- Modal Container -->
+            <div class="fixed inset-0 flex items-center justify-center p-4">
+                <div
+                    class="w-full max-w-md scale-100 transform rounded-2xl bg-white opacity-100 shadow-[0_0_50px_rgba(0,0,0,0.15)] transition-all duration-300"
+                >
+                    <div class="relative p-6">
+                        <!-- Close button -->
+                        <button @click="showCartModal = false" class="absolute top-4 right-4 text-gray-400 transition-colors hover:text-gray-500">
+                            <X class="h-5 w-5" />
+                        </button>
+                        <h3 class="mb-6 text-xl font-semibold text-gray-900">Shopping Cart</h3>
+                        
+                        <div v-if="cart.length === 0" class="py-8 text-center">
+                            <ShoppingCart class="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                            <p class="text-gray-500">Your cart is empty</p>
+                        </div>
+
+                        <div v-else class="space-y-4 max-h-96 overflow-y-auto">
+                            <div v-for="item in cart" :key="item.product.id" class="flex items-center justify-between border-b border-gray-100 pb-4">
+                                <div class="flex items-center space-x-3">
+                                    <div class="h-16 w-16 overflow-hidden rounded-lg bg-gray-100">
+                                        <img
+                                            v-if="item.product.image_url"
+                                            :src="item.product.image_url"
+                                            :alt="item.product.name"
+                                            class="h-full w-full object-cover"
+                                        />
+                                        <div v-else class="flex h-full w-full items-center justify-center">
+                                            <Image class="h-8 w-8 text-gray-400" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-sm font-medium text-gray-900">{{ item.product.name }}</h3>
+                                        <p class="text-sm text-gray-500">{{ formatPrice(item.product.price) }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center space-x-3">
+                                    <button
+                                        @click.stop="decrementQuantity(item)"
+                                        class="rounded-full p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                                    >
+                                        <Minus class="h-5 w-5" />
+                                    </button>
+                                    <span class="w-6 text-black text-center text-sm font-medium">{{ item.quantity }}</span>
+                                    <button
+                                        @click.stop="incrementQuantity(item)"
+                                        class="rounded-full p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                                    >
+                                        <Plus class="h-5 w-5" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="cart.length > 0" class="mt-6 pt-4 border-t border-gray-200">
+                            <div class="flex justify-between items-center mb-4">
+                                <span class="text-lg font-semibold text-gray-700">Total</span>
+                                <span class="text-xl font-bold text-green-600">{{ formatPrice(total) }}</span>
+                            </div>
+                            <button
+                                @click="showCartModal = false"
+                                class="w-full rounded-lg bg-green-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none"
+                            >
+                                Close Cart
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Error Alert -->
         <div v-if="errorMessage" class="fixed right-4 bottom-4 z-40 rounded-md border-l-4 border-red-400 bg-red-50 p-4 shadow-md">
             <div class="flex">
@@ -559,12 +678,14 @@ interface OrderDetails {
         product: Product;
         quantity: number;
         price: number;
+        subtotal?: number;
     }[];
 }
 
 // Discount percentages
 const canziDiscountPercentage = ref(15);
 const glovoDiscountPercentage = ref(33);
+const ohayDiscountPercentage = ref(20);
 const customDiscountPercentage = ref(0);
 const customDiscount = ref(false);
 
@@ -578,11 +699,14 @@ const cart = ref<CartItem[]>([]);
 const amountReceived = ref<number>(0);
 const showSuccessModal = ref<boolean>(false);
 const showConfirmModal = ref<boolean>(false);
+const showCartModal = ref<boolean>(false);
 const orderDetails = ref<OrderDetails | null>(null);
 const processing = ref<boolean>(false);
 const errorMessage = ref<string>('');
 const canziDiscount = ref<boolean>(false);
 const glovoDiscount = ref<boolean>(false);
+const ohayDiscount = ref<boolean>(false);
+const saveOrder = ref<boolean>(true); // Default to true (save orders)
 
 // Computed
 const filteredProducts = computed(() => {
@@ -602,9 +726,11 @@ const total = computed(() => {
         ? (subtotal.value * canziDiscountPercentage.value) / 100
         : glovoDiscount.value
           ? (subtotal.value * glovoDiscountPercentage.value) / 100
-          : customDiscount.value
-            ? (subtotal.value * customDiscountPercentage.value) / 100
-            : 0;
+          : ohayDiscount.value
+            ? (subtotal.value * ohayDiscountPercentage.value) / 100
+            : customDiscount.value
+              ? (subtotal.value * customDiscountPercentage.value) / 100
+              : 0;
     return subtotal.value - discountAmount;
 });
 
@@ -614,6 +740,8 @@ const discountAmount = computed(() => {
         return (subtotal.value * canziDiscountPercentage.value) / 100;
     } else if (glovoDiscount.value) {
         return (subtotal.value * glovoDiscountPercentage.value) / 100;
+    } else if (ohayDiscount.value) {
+        return (subtotal.value * ohayDiscountPercentage.value) / 100;
     } else if (customDiscount.value) {
         return (subtotal.value * customDiscountPercentage.value) / 100;
     }
@@ -631,6 +759,7 @@ const canSubmitOrder = computed(() => {
 const activeDiscountType = computed(() => {
     if (canziDiscount.value) return `Canzi (${canziDiscountPercentage.value}%)`;
     if (glovoDiscount.value) return `Glovo (${glovoDiscountPercentage.value}%)`;
+    if (ohayDiscount.value) return `Ohay (${ohayDiscountPercentage.value}%)`;
     if (customDiscount.value) return `Custom (${customDiscountPercentage.value}%)`;
     return null;
 });
@@ -648,6 +777,7 @@ const toggleCustomDiscount = () => {
     if (customDiscount.value) {
         canziDiscount.value = false;
         glovoDiscount.value = false;
+        ohayDiscount.value = false;
     }
 };
 
@@ -655,6 +785,7 @@ const toggleCanziDiscount = () => {
     canziDiscount.value = !canziDiscount.value;
     if (canziDiscount.value) {
         glovoDiscount.value = false;
+        ohayDiscount.value = false;
         customDiscount.value = false;
     }
 };
@@ -663,8 +794,22 @@ const toggleGlovoDiscount = () => {
     glovoDiscount.value = !glovoDiscount.value;
     if (glovoDiscount.value) {
         canziDiscount.value = false;
+        ohayDiscount.value = false;
         customDiscount.value = false;
     }
+};
+
+const toggleOhayDiscount = () => {
+    ohayDiscount.value = !ohayDiscount.value;
+    if (ohayDiscount.value) {
+        canziDiscount.value = false;
+        glovoDiscount.value = false;
+        customDiscount.value = false;
+    }
+};
+
+const toggleSaveOrder = () => {
+    saveOrder.value = !saveOrder.value;
 };
 
 const printReceipt = async () => {
@@ -674,8 +819,29 @@ const printReceipt = async () => {
     }
 
     try {
-        // Fetch the latest receipt data from the server
-        const response = await axios.get(`/customer-order/receipt/${orderDetails.value.id}`);
+        let response;
+        
+        // Check if this is a temporary order (not saved to database)
+        if (orderDetails.value.id.toString().startsWith('TEMP_')) {
+            // For temporary orders, send the order data to generate receipt
+            response = await axios.post('/customer-order/temporary-receipt', {
+                order_data: {
+                    items: orderDetails.value.orderItems.map(item => ({
+                        product: item.product,
+                        quantity: item.quantity,
+                        price: item.price,
+                        subtotal: item.subtotal
+                    })),
+                    total: orderDetails.value.total,
+                    discount: orderDetails.value.discount,
+                    mnt_recu: orderDetails.value.mnt_recu,
+                    mnt_rendu: orderDetails.value.mnt_rendu
+                }
+            });
+        } else {
+            // For saved orders, fetch from database
+            response = await axios.get(`/customer-order/receipt/${orderDetails.value.id}`);
+        }
 
         if (response.data.success) {
             const receipt = response.data.receipt;
@@ -691,7 +857,7 @@ const printReceipt = async () => {
               body {
                 margin: 0;
                 padding: 10px;
-                font-family: 'Courier New', monospace;
+                font-family: 'Arial', 'Helvetica', sans-serif;
                 font-size: 14px;
               }
               .receipt {
@@ -750,8 +916,9 @@ const printReceipt = async () => {
 
               <div class="header">
                 <h2>SALADAY</h2>
-                ${canziDiscount.value ? '<p>Commande By Canzi</p>' : ''}
-                ${glovoDiscount.value ? '<p>Commande By Glovo</p>' : ''}
+                ${canziDiscount.value ? '<p>Commande By <strong>Canzi</strong></p>' : ''}
+                ${glovoDiscount.value ? '<p>Commande By <strong>Glovo</strong></p>' : ''}
+                ${ohayDiscount.value ? '<p>Commande By <strong>Ohay</strong></p>' : ''}
                 <p>instagram : @saladay.meeka</p>
                 <p>téléphone : 06 03 82 29 54</p>
               </div>
@@ -760,7 +927,7 @@ const printReceipt = async () => {
 
               <div>
                 <p>Caissier: ZAKARIA</p>
-                <p>Date: ${new Date(receipt.date).toLocaleDateString('fr-FR')} ${new Date(receipt.date).toLocaleTimeString('fr-FR')}</p>
+                <p>Date: ${new Date(receipt.date).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })} ${new Date(receipt.date).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
                 <p>Reçu #: REC-${receipt.order_id}</p>
               </div>
 
@@ -923,6 +1090,7 @@ const submitOrder = async () => {
             discount: discount,
             discount_type: discountType,
             mnt_recu: amountReceived.value,
+            save_order: saveOrder.value,
         });
 
         console.log('Response received:', response.data);
@@ -948,6 +1116,9 @@ const closeSuccessModal = () => {
     orderDetails.value = null;
     canziDiscount.value = false;
     glovoDiscount.value = false;
+    ohayDiscount.value = false;
+    customDiscount.value = false;
+    saveOrder.value = true; // Reset to default (save orders)
 };
 
 const getProductQuantity = (productId: number) => {
@@ -982,6 +1153,62 @@ const decrementProductQuantity = (product: Product) => {
 
 const removeFromCart = (product: Product) => {
     cart.value = cart.value.filter((item) => item.product.id !== product.id);
+};
+
+const getCategoryColor = (categoryName: string) => {
+    switch (categoryName.toLowerCase()) {
+        case 'taco day':
+            return 'bg-emerald-500';
+        case 'taco bowl':
+            return 'bg-cyan-500';
+        case 'wrap':
+            return 'bg-violet-500';
+        case 'burger':
+            return 'bg-rose-500';
+        case 'tafrnout':
+            return 'bg-indigo-500';
+        case 'panini':
+            return 'bg-teal-500';
+        case 'chicken crispy':
+            return 'bg-lime-500';
+        case 'salade au choix':
+            return 'bg-sky-500';
+        case 'jus naturels':
+            return 'bg-fuchsia-500';
+        default:
+            return 'bg-slate-500';
+    }
+};
+
+const getCategoryBackgroundColor = (categoryName: string) => {
+    switch (categoryName.toLowerCase()) {
+        case 'taco day':
+            return 'bg-emerald-500';
+        case 'taco bowl':
+            return 'bg-cyan-500';
+        case 'wrap':
+            return 'bg-violet-500';
+        case 'burger':
+            return 'bg-rose-500';
+        case 'tafrnout':
+            return 'bg-indigo-500';
+        case 'panini':
+            return 'bg-teal-500';
+        case 'chicken crispy':
+            return 'bg-lime-500';
+        case 'salade au choix':
+            return 'bg-sky-500';
+        case 'jus naturels':
+            return 'bg-fuchsia-500';
+        default:
+            return 'bg-slate-500';
+    }
+};
+
+const getSelectedCategoryName = () => {
+    if (selectedCategory.value === null) return null;
+    const category = props.categories.find((c: Category) => c.id === selectedCategory.value);
+    return category ? category.name : null;
 };
 </script>
 

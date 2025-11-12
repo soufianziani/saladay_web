@@ -12,6 +12,7 @@ Route::get('/', function () {
 Route::get('/customer-order', [App\Http\Controllers\CustomerOrderController::class, 'index'])->name('customer.order');
 Route::post('/customer-order', [App\Http\Controllers\CustomerOrderController::class, 'store'])->name('customer.order.store');
 Route::get('/customer-order/receipt/{id}', [App\Http\Controllers\CustomerOrderController::class, 'getReceipt'])->name('customer.order.receipt');
+Route::post('/customer-order/temporary-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getTemporaryReceipt'])->name('customer.order.temporary-receipt');
 Route::post('/customer-order/filtered-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getFilteredReceipt'])->name('customer.order.filtered-receipt');
 Route::delete('/customer-order/{id}', [App\Http\Controllers\CustomerOrderController::class, 'destroy'])
     ->middleware(['auth', 'verified'])
@@ -30,6 +31,10 @@ Route::get('/orders', function () {
         'orders' => $orders
     ]);
 })->middleware(['auth', 'verified'])->name('orders');
+
+Route::get('/personal-invoice', function () {
+    return Inertia::render('PersonalInvoice');
+})->name('personal.invoice');
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

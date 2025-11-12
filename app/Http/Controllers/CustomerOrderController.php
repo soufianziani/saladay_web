@@ -24,7 +24,8 @@ class CustomerOrderController extends Controller
 
         $categories = Category::where('available', true)
             ->with(['products' => function($query) {
-                $query->where('available', true);
+                $query->where('available', true)
+                      ->with('category');
             }])
             ->get();
 
@@ -41,7 +42,8 @@ class CustomerOrderController extends Controller
                 'items.*.product_id' => 'required|exists:products,id',
                 'items.*.quantity' => 'required|integer|min:1',
                 'mnt_recu' => 'required|numeric|min:0',
-                'discount' => 'sometimes|numeric|min:0'
+                'discount' => 'sometimes|numeric|min:0',
+                'save_order' => 'sometimes|boolean'
             ]);
 
 
@@ -83,30 +85,58 @@ class CustomerOrderController extends Controller
                     );
                 }
 
-                $order = Order::create([
-                    'total' => $total,
-                    'discount' => $discount,
-                    'mnt_recu' => $mnt_recu,
-                    'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
-                    'status' => 'complete',
-                    'created_at' => now(),
-                    'updated_at' => now()
-                ]);
-
-                foreach ($items as $item) {
-                    $order->orderItems()->create([
-                        'product_id' => $item['product']->id,
-                        'quantity' => $item['quantity'],
-                        'price' => $item['price'],
-                        'subtotal' => $item['subtotal']
+                $saveOrder = $request->input('save_order', true);
+                
+                if ($saveOrder) {
+                    // Save order to database
+                    $order = Order::create([
+                        'total' => $total,
+                        'discount' => $discount,
+                        'mnt_recu' => $mnt_recu,
+                        'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                        'status' => 'complete',
+                        'created_at' => now(),
+                        'updated_at' => now()
                     ]);
-                }
 
+                    foreach ($items as $item) {
+                        $order->orderItems()->create([
+                            'product_id' => $item['product']->id,
+                            'quantity' => $item['quantity'],
+                            'price' => $item['price'],
+                            'subtotal' => $item['subtotal']
+                        ]);
+                    }
+                    
+                    $orderData = $order->load('orderItems.product');
+                } else {
+                    // Create temporary order object for receipt generation (not saved to database)
+                    $orderData = (object) [
+                        'id' => 'TEMP_' . time(), // Temporary ID for receipt
+                        'total' => $total,
+                        'discount' => $discount,
+                        'mnt_recu' => $mnt_recu,
+                        'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                        'status' => 'complete',
+                        'created_at' => now(),
+                        'orderItems' => collect($items)->map(function($item) {
+                            return (object) [
+                                'id' => 'TEMP_ITEM_' . time(),
+                                'product_id' => $item['product']->id,
+                                'quantity' => $item['quantity'],
+                                'price' => $item['price'],
+                                'subtotal' => $item['subtotal'],
+                                'product' => $item['product']
+                            ];
+                        })
+                    ];
+                }
 
                 return response()->json([
                     'success' => true,
-                    'order' => $order->load('orderItems.product'),
-                    'message' => 'تم إنشاء الطلب بنجاح'
+                    'order' => $orderData,
+                    'message' => $saveOrder ? 'تم إنشاء الطلب بنجاح' : 'تم إنشاء الإيصال بنجاح (غير محفوظ في قاعدة البيانات)',
+                    'saved_to_database' => $saveOrder
                 ], 201);
 
             } catch (\Exception $e) {
@@ -125,9 +155,15 @@ class CustomerOrderController extends Controller
 
     public function getReceipt($id)
     {
+        // Check if it's a temporary order ID
+        if (str_starts_with($id, 'TEMP_')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Temporary orders cannot be retrieved for printing. Please use the print receipt button from the order completion modal.'
+            ], 404);
+        }
+
         $order = Order::with(['orderItems.product'])->findOrFail($id);
-
-
 
         return response()->json([
             'success' => true,
@@ -146,6 +182,40 @@ class CustomerOrderController extends Controller
                 'total' => $order->total ,
                 'amount_received' => $order->mnt_recu,
                 'change' => $order->mnt_rendu
+            ]
+        ]);
+    }
+
+    public function getTemporaryReceipt(Request $request)
+    {
+        $validated = $request->validate([
+            'order_data' => 'required|array',
+            'order_data.items' => 'required|array',
+            'order_data.total' => 'required|numeric',
+            'order_data.discount' => 'required|numeric',
+            'order_data.mnt_recu' => 'required|numeric',
+            'order_data.mnt_rendu' => 'required|numeric',
+        ]);
+
+        $orderData = $validated['order_data'];
+
+        return response()->json([
+            'success' => true,
+            'receipt' => [
+                'order_id' => 'TEMP_' . time(),
+                'date' => now()->format('Y-m-d H:i:s'),
+                'items' => collect($orderData['items'])->map(function($item) {
+                    return [
+                        'name' => $item['product']['name'],
+                        'quantity' => $item['quantity'],
+                        'price' => $item['price'],
+                    ];
+                }),
+                'subtotal' => $orderData['total'] + $orderData['discount'],
+                'discount' => $orderData['discount'],
+                'total' => $orderData['total'],
+                'amount_received' => $orderData['mnt_recu'],
+                'change' => $orderData['mnt_rendu']
             ]
         ]);
     }
