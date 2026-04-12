@@ -1,0 +1,1 @@
+SQLSTATE[42S22]: Column not found: 1054 Unknown column 'subtotal' in 'field list' (Connection: mysql, SQL: insert into `order_stock_items` (`product_id`, `quantity`, `price`, `subtotal`, `order_stock_id`, `updated_at`, `created_at`) values (135, 5, 230.00, 1150, 3, 2026-04-12 03:08:33, 2026-04-12 03:08:33))
