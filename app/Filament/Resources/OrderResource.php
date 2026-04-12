@@ -125,7 +125,8 @@ class OrderResource extends Resource
                 Tables\Columns\TextColumn::make('mnt_recu')
                     ->money('mad')
                     ->label('Montant Reçu')
-                    ->sortable(),
+                    ->sortable()
+                    ->summarize(Tables\Columns\Summarizers\Sum::make()->money('mad')),
                 Tables\Columns\TextColumn::make('mnt_rendu')
                     ->money('mad')
                     ->label('Montant Rendu')
