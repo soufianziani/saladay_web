@@ -547,8 +547,169 @@ const printReceipt = async () => {
             if ((window as any).AndroidInterface) {
                 (window as any).AndroidInterface.printReceipt(JSON.stringify(response.data.receipt));
             } else {
-                console.log('Printing Receipt:', response.data.receipt);
-                alert('Sent to physical printer successfully!');
+                const receipt = response.data.receipt;
+                const receiptWindow = window.open('', '_blank', 'width=300,height=600');
+                if (receiptWindow) {
+                    receiptWindow.document.write(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Receipt ${receipt.order_id}</title>
+            <style>
+              body {
+                font-family: 'Courier New', Courier, monospace;
+                width: 300px;
+                margin: 0;
+                padding: 10px;
+                font-size: 14px;
+                color: #000;
+              }
+              .receipt {
+                max-width: 100%;
+              }
+              .header {
+                text-align: center;
+                margin-bottom: 15px;
+              }
+              .header h2 {
+                margin: 0 0 5px 0;
+                font-size: 20px;
+              }
+              .header p {
+                margin: 2px 0;
+                font-size: 12px;
+              }
+              .divider {
+                border-top: 1px dashed #000;
+                margin: 10px 0;
+              }
+              .items {
+                width: 100%;
+              }
+              .item-row {
+                display: flex;
+                justify-content: space-between;
+                margin: 2px 0;
+              }
+              .item-name {
+                flex: 2;
+                word-break: break-all;
+              }
+              .item-qty {
+                flex: 1;
+                text-align: center;
+              }
+              .item-price {
+                flex: 1;
+                text-align: right;
+              }
+              .summary {
+                margin: 10px 0;
+              }
+              .total-row {
+                font-weight: bold;
+                margin: 5px 0;
+              }
+              .double-divider {
+                border-top: 3px double #000;
+                margin: 10px 0;
+              }
+              @media print {
+                body { padding: 0; }
+              }
+            </style>
+          </head>
+          <body>
+            <div class="receipt">
+              <div class="double-divider"></div>
+
+              <div class="header">
+                <h2>STOCK RECEIPT</h2>
+              </div>
+
+              <div class="divider"></div>
+
+              <div>
+                <p>Date: ${new Date(receipt.date).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })} ${new Date(receipt.date).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
+                <p>Reçu #: REC-${receipt.order_id}</p>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="items">
+                <div class="item-row">
+                  <span class="item-name"><strong>Produit</strong></span>
+                  <span class="item-qty"><strong>Qnt</strong></span>
+                  <span class="item-price"><strong>Prix</strong></span>
+                </div>
+                <div class="divider"></div>
+                ${receipt.items
+                    .map(
+                        (item: { name: string; quantity: number; price: number }) => \`
+                  <div class="item-row">
+                    <span class="item-name">\${item.name}</span>
+                    <span class="item-qty">\${item.quantity}</span>
+                    <span class="item-price">\${formatPrice(item.price)}</span>
+                  </div>
+                \`,
+                    )
+                    .join('')}
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="summary">
+                <div class="item-row">
+                  <span>Sous-total:</span>
+                  <span>\${formatPrice(receipt.subtotal)}</span>
+                </div>
+                \${
+                    receipt.discount > 0
+                        ? \`
+                <div class="item-row">
+                  <span>Remise:</span>
+                  <span>-\${formatPrice(receipt.discount)}</span>
+                </div>
+                \`
+                        : ''
+                }
+                <div class="item-row">
+                  <span>Mnt reçu:</span>
+                  <span>\${formatPrice(receipt.amount_received)}</span>
+                </div>
+                <div class="item-row">
+                  <span>Mnt rendue:</span>
+                  <span>\${formatPrice(receipt.change)}</span>
+                </div>
+                <div class="item-row total-row">
+                  <span>TOTAL:</span>
+                  <span>\${formatPrice(receipt.total)}</span>
+                </div>
+              </div>
+
+              <div class="double-divider"></div>
+
+              <div class="footer">
+                <p>Recorded</p>
+              </div>
+
+              <div class="double-divider"></div>
+            </div>
+            <script>
+              window.onload = function() {
+                setTimeout(function() {
+                  window.print();
+                  setTimeout(function() {
+                    window.close();
+                  }, 500);
+                }, 200);
+              }
+            </script>
+          </body>
+          </html>
+        `);
+                    receiptWindow.document.close();
+                }
             }
         }
     } catch (error: any) {

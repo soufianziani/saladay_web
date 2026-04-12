@@ -20,8 +20,10 @@ class StockComparison extends Page implements HasForms
 
     protected static ?string $navigationGroup = 'Financial Reports';
 
-    public ?string $dateFrom = null;
-    public ?string $dateTo = null;
+    public ?string $stockDateFrom = null;
+    public ?string $stockDateTo = null;
+    public ?string $revenueDateFrom = null;
+    public ?string $revenueDateTo = null;
 
     public float $totalRevenue = 0;
     public float $totalStockCost = 0;
@@ -31,8 +33,10 @@ class StockComparison extends Page implements HasForms
     public function mount(): void
     {
         $this->form->fill([
-            'dateFrom' => now()->startOfMonth()->format('Y-m-d'),
-            'dateTo' => now()->endOfMonth()->format('Y-m-d'),
+            'stockDateFrom' => now()->startOfMonth()->format('Y-m-d'),
+            'stockDateTo' => now()->endOfMonth()->format('Y-m-d'),
+            'revenueDateFrom' => now()->startOfMonth()->format('Y-m-d'),
+            'revenueDateTo' => now()->endOfMonth()->format('Y-m-d'),
         ]);
         $this->calculate();
     }
@@ -41,9 +45,17 @@ class StockComparison extends Page implements HasForms
     {
         return $form
             ->schema([
-                DatePicker::make('dateFrom')->required()->label('From Date'),
-                DatePicker::make('dateTo')->required()->label('To Date'),
-            ])->columns(2);
+                \Filament\Forms\Components\Section::make('Stock Purchases Date Range')
+                    ->schema([
+                        DatePicker::make('stockDateFrom')->required()->label('Stock From Date'),
+                        DatePicker::make('stockDateTo')->required()->label('Stock To Date'),
+                    ])->columns(2),
+                \Filament\Forms\Components\Section::make('Customer Orders (Revenue) Date Range')
+                    ->schema([
+                        DatePicker::make('revenueDateFrom')->required()->label('Revenue From Date'),
+                        DatePicker::make('revenueDateTo')->required()->label('Revenue To Date'),
+                    ])->columns(2),
+            ]);
     }
 
     public function calculate()
@@ -51,17 +63,21 @@ class StockComparison extends Page implements HasForms
         $data = $this->form->getState();
 
         // Safe fallback in case date is empty
-        if (!isset($data['dateFrom']) || !isset($data['dateTo'])) {
+        if (!isset($data['stockDateFrom']) || !isset($data['revenueDateFrom'])) {
             return;
         }
 
-        $from = $data['dateFrom'] . ' 00:00:00';
-        $to = $data['dateTo'] . ' 23:59:59';
+        $stockFrom = $data['stockDateFrom'] . ' 00:00:00';
+        $stockTo = $data['stockDateTo'] . ' 23:59:59';
+        
+        $revenueFrom = $data['revenueDateFrom'] . ' 00:00:00';
+        $revenueTo = $data['revenueDateTo'] . ' 23:59:59';
 
-        $this->totalRevenue = Order::whereBetween('created_at', [$from, $to])->sum('total');
-        // also account for discount? order total is already the calculated total in DB
-        $this->totalStockCost = OrderStock::whereBetween('created_at', [$from, $to])->sum('total');
+        $this->totalRevenue = Order::whereBetween('created_at', [$revenueFrom, $revenueTo])->sum('total');
+        $this->totalStockCost = OrderStock::whereBetween('created_at', [$stockFrom, $stockTo])->sum('total');
+        
         $this->profit = $this->totalRevenue - $this->totalStockCost;
         $this->hasCalculated = true;
     }
 }
+
