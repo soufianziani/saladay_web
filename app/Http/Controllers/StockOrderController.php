@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Category;
+use App\Models\OrderStock;
+use App\Models\Product;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+class StockOrderController extends Controller
+{
+    public function index(Request $request)
+    {
+        if ($request->wantsJson()) {
+            $orders = OrderStock::with('orderItems.product')
+                ->orderBy('created_at', 'desc')
+                ->get();
+
+            return response()->json([
+                'orders' => $orders
+            ]);
+        }
+
+        // Just one category named "stock"
+        $categories = Category::where('name', 'like', '%stock%')
+            ->with(['products' => function($query) {
+                $query->where('available', true)
+                      ->with('category');
+            }])
+            ->get();
+
+        return Inertia::render('StockOrder', [
+            'categories' => $categories,
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        try {
+            $validated = $request->validate([
+                'items' => 'required|array|min:1',
+                'items.*.product_id' => 'required|exists:products,id',
+                'items.*.quantity' => 'required|integer|min:1',
+                'mnt_recu' => 'required|numeric|min:0',
+                'discount' => 'sometimes|numeric|min:0',
+                'save_order' => 'sometimes|boolean'
+            ]);
+
+            try {
+                $total = 0;
+                $items = [];
+
+                foreach ($request->items as $item) {
+                    $product = Product::findOrFail($item['product_id']);
+
+                    $subtotal = $product->price * $item['quantity'];
+                    $total += $subtotal;
+
+                    $items[] = [
+                        'product' => $product,
+                        'quantity' => $item['quantity'],
+                        'price' => $product->price,
+                        'subtotal' => $subtotal
+                    ];
+                }
+
+                $total = round($total, 2);
+                $discount = round($request->discount ?? 0, 2);
+                $mnt_recu = round($request->mnt_recu, 2);
+                $finalTotal = max(0, round($total - $discount, 2));
+
+                $saveOrder = $request->input('save_order', true);
+                
+                if ($saveOrder) {
+                    // Save order to database
+                    $order = OrderStock::create([
+                        'total' => $total,
+                        'discount' => $discount,
+                        'mnt_recu' => $mnt_recu,
+                        'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                        'status' => 'complete',
+                        'created_at' => now(),
+                        'updated_at' => now()
+                    ]);
+
+                    foreach ($items as $item) {
+                        $order->orderItems()->create([
+                            'product_id' => $item['product']->id,
+                            'quantity' => $item['quantity'],
+                            'price' => $item['price'],
+                            'subtotal' => $item['subtotal']
+                        ]);
+                    }
+                    
+                    $orderData = $order->load('orderItems.product');
+                } else {
+                    // Create temporary order object for receipt generation (not saved to database)
+                    $orderData = (object) [
+                        'id' => 'TEMP_' . time(), // Temporary ID for receipt
+                        'total' => $total,
+                        'discount' => $discount,
+                        'mnt_recu' => $mnt_recu,
+                        'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                        'status' => 'complete',
+                        'created_at' => now(),
+                        'orderItems' => collect($items)->map(function($item) {
+                            return (object) [
+                                'id' => 'TEMP_ITEM_' . time(),
+                                'product_id' => $item['product']->id,
+                                'quantity' => $item['quantity'],
+                                'price' => $item['price'],
+                                'subtotal' => $item['subtotal'],
+                                'product' => $item['product']
+                            ];
+                        })
+                    ];
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'order' => $orderData,
+                    'message' => $saveOrder ? 'تم إنشاء طلب المخزون بنجاح' : 'تم إنشاء الإيصال بنجاح (غير محفوظ في قاعدة البيانات)',
+                    'saved_to_database' => $saveOrder
+                ], 201);
+
+            } catch (\Exception $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage()
+                ], 422);
+            }
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage()
+            ], 400);
+        }
+    }
+
+    public function getReceipt($id)
+    {
+        if (str_starts_with($id, 'TEMP_')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Temporary orders cannot be retrieved for printing.'
+            ], 404);
+        }
+
+        $order = OrderStock::with(['orderItems.product'])->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'receipt' => [
+                'order_id' => $order->id,
+                'date' => $order->created_at->format('Y-m-d H:i:s'),
+                'items' => $order->orderItems->map(function($item) {
+                    return [
+                        'name' => $item->product->name,
+                        'quantity' => $item->quantity,
+                        'price' => $item->price,
+                    ];
+                }),
+                'subtotal' => ($order->total + $order->discount),
+                'discount' => $order->discount,
+                'total' => $order->total ,
+                'amount_received' => $order->mnt_recu,
+                'change' => $order->mnt_rendu
+            ]
+        ]);
+    }
+
+    public function getTemporaryReceipt(Request $request)
+    {
+        $validated = $request->validate([
+            'order_data' => 'required|array',
+            'order_data.items' => 'required|array',
+            'order_data.total' => 'required|numeric',
+            'order_data.discount' => 'required|numeric',
+            'order_data.mnt_recu' => 'required|numeric',
+            'order_data.mnt_rendu' => 'required|numeric',
+        ]);
+
+        $orderData = $validated['order_data'];
+
+        return response()->json([
+            'success' => true,
+            'receipt' => [
+                'order_id' => 'TEMP_' . time(),
+                'date' => now()->format('Y-m-d H:i:s'),
+                'items' => collect($orderData['items'])->map(function($item) {
+                    return [
+                        'name' => $item['product']['name'],
+                        'quantity' => $item['quantity'],
+                        'price' => $item['price'],
+                    ];
+                }),
+                'subtotal' => $orderData['total'] + $orderData['discount'],
+                'discount' => $orderData['discount'],
+                'total' => $orderData['total'],
+                'amount_received' => $orderData['mnt_recu'],
+                'change' => $orderData['mnt_rendu']
+            ]
+        ]);
+    }
+
+    public function getFilteredReceipt(Request $request)
+    {
+        $validated = $request->validate([
+            'dateFrom' => 'required|date',
+            'dateTo' => 'required|date|after_or_equal:dateFrom'
+        ]);
+
+        $orders = OrderStock::with(['orderItems.product'])
+            ->whereBetween('created_at', [
+                $validated['dateFrom'] . ':00',
+                $validated['dateTo'] . ':00'
+            ])
+            ->get();
+
+        $products = [];
+        $totalAmount = 0;
+        $totalDiscount = 0;
+
+        foreach ($orders as $order) {
+            foreach ($order->orderItems as $item) {
+                $productId = $item->product->id;
+                if (!isset($products[$productId])) {
+                    $products[$productId] = [
+                        'name' => $item->product->name,
+                        'quantity' => 0,
+                        'price' => $item->price,
+                        'total' => 0
+                    ];
+                }
+                $products[$productId]['quantity'] += $item->quantity;
+                $products[$productId]['total'] +=  $item->price;
+
+            }
+            $totalAmount += $order->total;
+            $totalDiscount += $order->discount;
+        }
+
+        return response()->json([
+            'success' => true,
+            'receipt' => [
+                'date_range' => [
+                    'from' => $validated['dateFrom'],
+                    'to' => $validated['dateTo'],
+                ],
+                'products' => array_values($products),
+                'total_amount' => $totalAmount,
+                'order_count' => $orders->count(),
+                'total_discount' => $totalDiscount,
+            ]
+        ]);
+    }
+
+    public function destroy($id)
+    {
+        $order = OrderStock::findOrFail($id);
+        $order->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Stock Order deleted successfully'
+        ]);
+    }
+}

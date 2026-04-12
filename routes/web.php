@@ -18,6 +18,15 @@ Route::delete('/customer-order/{id}', [App\Http\Controllers\CustomerOrderControl
     ->middleware(['auth', 'verified'])
     ->name('customer.order.destroy');
 
+Route::get('/stock-order', [App\Http\Controllers\StockOrderController::class, 'index'])->name('stock.order');
+Route::post('/stock-order', [App\Http\Controllers\StockOrderController::class, 'store'])->name('stock.order.store');
+Route::get('/stock-order/receipt/{id}', [App\Http\Controllers\StockOrderController::class, 'getReceipt'])->name('stock.order.receipt');
+Route::post('/stock-order/temporary-receipt', [App\Http\Controllers\StockOrderController::class, 'getTemporaryReceipt'])->name('stock.order.temporary-receipt');
+Route::post('/stock-order/filtered-receipt', [App\Http\Controllers\StockOrderController::class, 'getFilteredReceipt'])->name('stock.order.filtered-receipt');
+Route::delete('/stock-order/{id}', [App\Http\Controllers\StockOrderController::class, 'destroy'])
+    ->middleware(['auth', 'verified'])
+    ->name('stock.order.destroy');
+
 Route::get('dashboard', function () {
     return Inertia::render('Dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
