@@ -45,5 +45,12 @@ Route::get('/personal-invoice', function () {
     return Inertia::render('PersonalInvoice');
 })->name('personal.invoice');
 
+Route::get('/set-locale/{locale}', function ($locale) {
+    if (in_array($locale, ['ar', 'fr', 'en'])) {
+        session()->put('locale', $locale);
+    }
+    return redirect()->back();
+})->name('set-locale');
+
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

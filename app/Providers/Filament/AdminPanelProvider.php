@@ -35,6 +35,20 @@ class AdminPanelProvider extends PanelProvider
             ->pages([
                 Pages\Dashboard::class,
             ])
+            ->userMenuItems([
+                \Filament\Navigation\MenuItem::make()
+                    ->label('عربي (Arabic)')
+                    ->icon('heroicon-m-language')
+                    ->url(fn () => route('set-locale', ['locale' => 'ar'])),
+                \Filament\Navigation\MenuItem::make()
+                    ->label('Français')
+                    ->icon('heroicon-m-language')
+                    ->url(fn () => route('set-locale', ['locale' => 'fr'])),
+                \Filament\Navigation\MenuItem::make()
+                    ->label('English')
+                    ->icon('heroicon-m-language')
+                    ->url(fn () => route('set-locale', ['locale' => 'en'])),
+            ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
                 Widgets\AccountWidget::class,
@@ -45,6 +59,7 @@ class AdminPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                \App\Http\Middleware\SetLocale::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
                 VerifyCsrfToken::class,
