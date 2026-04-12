@@ -1,10 +1,10 @@
 <template>
-    <div class="min-h-screen bg-gray-50 text-gray-950 font-sans antialiased selection:bg-indigo-500 selection:text-white pb-20 lg:pb-0">
+    <div class="min-h-screen bg-gray-50 text-gray-950 font-sans antialiased selection:bg-gray-900 selection:text-white pb-20 lg:pb-0">
         <!-- Header -->
         <header class="sticky top-0 z-40 w-full backdrop-blur flex-none border-b border-gray-950/5 bg-white/80 shadow-sm">
             <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
                 <div class="flex items-center gap-2">
-                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-500/50">
+                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-900 text-white shadow-sm ring-1 ring-gray-900/50">
                         <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 8.25v7.5m-16.5-7.5v7.5m16.5-7.5l-8.25-4.5-8.25 4.5m16.5 7.5l-8.25 4.5-8.25-4.5m-16.5-7.5l8.25 4.5 8.25-4.5m-16.5 7.5l8.25 4.5" />
                         </svg>
@@ -14,7 +14,7 @@
                 <div class="flex items-center space-x-3">
                     <Link
                         href="/orders"
-                        class="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                        class="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2"
                     >
                         History
                     </Link>
@@ -33,9 +33,9 @@
                         <button
                             @click="selectedCategory = null"
                             :class="[
-                                'inline-flex items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors whitespace-nowrap outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2',
+                                'inline-flex items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors whitespace-nowrap outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2',
                                 selectedCategory === null 
-                                    ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-700/10' 
+                                    ? 'bg-gray-900 text-white ring-1 ring-inset ring-gray-900' 
                                     : 'bg-white text-gray-600 hover:bg-gray-50 ring-1 ring-inset ring-gray-200 shadow-sm'
                             ]"
                         >
@@ -46,9 +46,9 @@
                             :key="category.id"
                             @click="selectedCategory = category.id"
                             :class="[
-                                'inline-flex items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors whitespace-nowrap outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2',
+                                'inline-flex items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors whitespace-nowrap outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2',
                                 selectedCategory === category.id 
-                                    ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-700/10' 
+                                    ? 'bg-gray-900 text-white ring-1 ring-inset ring-gray-900' 
                                     : 'bg-white text-gray-600 hover:bg-gray-50 ring-1 ring-inset ring-gray-200 shadow-sm'
                             ]"
                         >
@@ -63,21 +63,13 @@
                                 v-for="product in filteredProducts"
                                 :key="product.id"
                                 @click="addToCart(product)"
-                                class="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200 transition-all hover:shadow-md hover:ring-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500"
+                                class="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200 transition-all hover:shadow-md hover:ring-gray-900 focus-within:ring-2 focus-within:ring-gray-900"
                             >
                                 <div class="absolute inset-0 z-0 bg-gradient-to-t from-gray-900/40 to-transparent opacity-0 transition-opacity group-hover:opacity-100"></div>
                                 
-                                <button
-                                    v-if="getProductQuantity(product.id) > 0"
-                                    @click.stop="removeFromCart(product)"
-                                    class="absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-danger-500 bg-red-600 text-white shadow-sm hover:bg-red-700 transition"
-                                >
-                                    <X class="h-3 w-3" />
-                                </button>
-                                
                                 <div
                                     v-if="getProductQuantity(product.id) > 0"
-                                    class="absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white shadow-sm"
+                                    class="absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-xs font-bold text-white shadow-sm"
                                 >
                                     {{ getProductQuantity(product.id) }}
                                 </div>
@@ -91,7 +83,7 @@
                                     <div class="mt-2 flex items-center justify-between">
                                         <p class="text-xs font-medium text-gray-500">{{ formatPrice(product.price) }}</p>
                                         
-                                        <!-- Keep Quantity Controls Visible -->
+                                        <!-- Quantity Controls -->
                                         <div v-if="getProductQuantity(product.id) > 0" class="flex items-center space-x-1 rounded-md bg-gray-100 p-0.5">
                                             <button @click.stop="decrementProductQuantity(product)" class="rounded p-1 text-gray-600 hover:bg-white hover:shadow-sm transition">
                                                 <Minus class="h-3 w-3" />
@@ -119,8 +111,8 @@
                         <button 
                             @click="saveOrder = !saveOrder" 
                             type="button" 
-                            class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2" 
-                            :class="saveOrder ? 'bg-indigo-600' : 'bg-gray-200'"
+                            class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2" 
+                            :class="saveOrder ? 'bg-gray-900' : 'bg-gray-200'"
                             role="switch" aria-checked="false"
                         >
                             <span class="pointer-events-none relative inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="saveOrder ? 'translate-x-5' : 'translate-x-0'"></span>
@@ -134,7 +126,7 @@
                                 <FileText class="h-5 w-5 text-gray-400" />
                                 Current Order
                             </h2>
-                            <span v-if="cart.length > 0" class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-700/10">
+                            <span v-if="cart.length > 0" class="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-800 ring-1 ring-inset ring-gray-500/10">
                                 {{ cart.length }} items
                             </span>
                         </div>
@@ -154,7 +146,12 @@
                                         <h4 class="text-sm font-medium text-gray-900">{{ item.product.name }}</h4>
                                         <p class="text-xs text-gray-500">{{ formatPrice(item.product.price) }} × {{ item.quantity }}</p>
                                     </div>
-                                    <span class="text-sm font-semibold text-gray-900">{{ formatPrice(item.product.price * item.quantity) }}</span>
+                                    <div class="flex items-center gap-3">
+                                        <span class="text-sm font-semibold text-gray-900">{{ formatPrice(item.product.price * item.quantity) }}</span>
+                                        <button @click="removeFromCart(item.product)" class="rounded-full p-1 text-gray-400 hover:bg-red-50 hover:text-red-500 transition">
+                                            <X class="h-4 w-4" />
+                                        </button>
+                                    </div>
                                 </div>
                             </template>
                         </div>
@@ -167,7 +164,7 @@
                                     <label class="text-sm font-medium text-gray-700">Apply Discount %</label>
                                     <button 
                                         @click="customDiscount = !customDiscount"
-                                        class="text-xs font-medium text-indigo-600 hover:text-indigo-500"
+                                        class="text-xs font-medium text-gray-900 hover:text-gray-700 underline"
                                     >
                                         {{ customDiscount ? 'Remove' : 'Add' }}
                                     </button>
@@ -176,7 +173,7 @@
                                     <input
                                         type="number"
                                         v-model="customDiscountPercentage"
-                                        class="block w-full rounded-md border-0 py-1.5 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                                        class="block w-full rounded-md border-0 py-1.5 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-gray-900 sm:text-sm sm:leading-6"
                                         min="0" max="100" step="1"
                                     />
                                     <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
@@ -200,31 +197,10 @@
                                 </div>
                             </dl>
 
-                            <!-- Quick Amount Input -->
-                            <div class="pt-2">
-                                <label class="block text-sm font-medium leading-6 text-gray-900">Amount Paid (DH)</label>
-                                <div class="relative mt-1 rounded-md shadow-sm">
-                                    <input
-                                        type="number"
-                                        v-model="amountReceived"
-                                        class="block w-full rounded-md border-0 py-2 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 text-lg font-semibold sm:leading-6"
-                                        placeholder="0.00"
-                                    />
-                                </div>
-                                <div v-if="change >= 0 && amountReceived > 0" class="mt-2 text-sm text-green-600 flex justify-between font-medium">
-                                    <span>Return Change:</span>
-                                    <span>{{ formatPrice(change) }}</span>
-                                </div>
-                                <div v-if="change < 0" class="mt-2 text-sm text-red-500 flex items-center gap-1">
-                                    <AlertCircle class="h-4 w-4" />
-                                    <span>Insufficient Amount</span>
-                                </div>
-                            </div>
-
                             <button
                                 @click="showConfirmModal = true"
                                 :disabled="!canSubmitOrder"
-                                class="mt-4 w-full rounded-lg bg-indigo-600 px-3 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                class="mt-4 w-full rounded-lg bg-gray-900 px-3 py-3 text-sm font-semibold text-white shadow-sm hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             >
                                 Complete Order
                             </button>
@@ -275,7 +251,7 @@
                     <button
                         @click="submitOrder"
                         :disabled="processing"
-                        class="flex w-full justify-center items-center rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 transition"
+                        class="flex w-full justify-center items-center rounded-lg bg-gray-900 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 disabled:opacity-50 transition"
                     >
                         <LoaderCircle v-if="processing" class="mr-2 h-4 w-4 animate-spin" />
                         {{ processing ? 'Processing...' : 'Confirm' }}
@@ -312,21 +288,13 @@
                             <span>TOTAL</span>
                             <span>{{ formatPrice(orderDetails?.total) }}</span>
                         </div>
-                        <div class="flex justify-between text-gray-500">
-                            <span>PAID</span>
-                            <span>{{ formatPrice(orderDetails?.mnt_recu) }}</span>
-                        </div>
-                        <div class="flex justify-between text-gray-500">
-                            <span>CHANGE</span>
-                            <span>{{ formatPrice(orderDetails?.mnt_rendu) }}</span>
-                        </div>
                     </div>
                 </div>
 
                 <div class="flex flex-col gap-3">
                     <button
                         @click="printReceipt"
-                        class="inline-flex w-full justify-center items-center rounded-lg bg-gray-900 px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-gray-700 transition"
+                        class="inline-flex w-full justify-center items-center rounded-lg bg-gray-900 px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-gray-800 transition"
                     >
                         <Printer class="mr-2 h-4 w-4" />
                         Print Ticket
@@ -405,7 +373,6 @@ const props = defineProps<{
 // State
 const selectedCategory = ref<number | null>(null);
 const cart = ref<CartItem[]>([]);
-const amountReceived = ref<number>(0);
 const showSuccessModal = ref<boolean>(false);
 const showConfirmModal = ref<boolean>(false);
 const orderDetails = ref<OrderDetails | null>(null);
@@ -440,12 +407,8 @@ const total = computed(() => {
     return subtotal.value - discountAmount.value;
 });
 
-const change = computed(() => {
-    return amountReceived.value - total.value;
-});
-
 const canSubmitOrder = computed(() => {
-    return cart.value.length > 0 && amountReceived.value >= total.value;
+    return cart.value.length > 0;
 });
 
 // Methods
@@ -475,10 +438,6 @@ const addToCart = (product: Product) => {
             product: product,
             quantity: 1
         });
-    }
-    
-    if (amountReceived.value < total.value) {
-        amountReceived.value = total.value;
     }
 };
 
@@ -514,7 +473,7 @@ const submitOrder = async () => {
                 product_id: item.product.id,
                 quantity: item.quantity,
             })),
-            mnt_recu: amountReceived.value,
+            mnt_recu: total.value, // Stock orders are exactly matched automatically
             discount: discountAmount.value,
             save_order: saveOrder.value
         });
@@ -526,7 +485,6 @@ const submitOrder = async () => {
             
             // clear form silently
             cart.value = [];
-            amountReceived.value = 0;
             customDiscount.value = false;
             customDiscountPercentage.value = 0;
         } else {
