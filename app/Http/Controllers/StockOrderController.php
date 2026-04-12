@@ -88,8 +88,7 @@ class StockOrderController extends Controller
                         $order->orderItems()->create([
                             'product_id' => $item['product']->id,
                             'quantity' => $item['quantity'],
-                            'price' => $item['price'],
-                            'subtotal' => $item['subtotal']
+                            'price' => $item['price']
                         ]);
                     }
                     
