@@ -259,52 +259,70 @@
                 </div>
             </div>
         </div>
-
-        <!-- Ticket / Success Modal -->
-        <div v-if="showSuccessModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl ring-1 ring-gray-900/5 transform transition-all text-center">
-                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 mb-4">
-                    <Check class="h-6 w-6 text-green-600" aria-hidden="true" />
-                </div>
-                <h3 class="text-lg font-semibold leading-6 text-gray-900 mb-1">Order Successful</h3>
-                <p class="text-sm text-gray-500 mb-6">Your order has been recorded successfully.</p>
-                
-                <!-- Ticket Preview -->
-                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6 text-left font-mono text-sm shadow-inner overflow-hidden relative">
-                    <div class="absolute -left-2 top-0 bottom-0 border-l-[4px] border-dashed border-white"></div>
-                    <div class="absolute -right-2 top-0 bottom-0 border-r-[4px] border-dashed border-white"></div>
-                    
-                    <div class="text-center pb-3 border-b border-dashed border-gray-300 font-semibold mb-3">
-                        STOCK RECEIPT
-                    </div>
-                    <div class="space-y-1 mb-3">
-                        <div v-for="item in orderDetails?.orderItems" :key="item.id" class="flex justify-between">
-                            <span class="truncate pr-2">{{ item.quantity }}x {{ item.product.name }}</span>
-                            <span class="whitespace-nowrap">{{ formatPrice(item.price * item.quantity) }}</span>
+        <!-- Success Modal -->
+        <div v-if="showSuccessModal" class="fixed inset-0 z-50 transition-opacity duration-300 ease-out">
+            <!-- Backdrop -->
+            <div class="absolute inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity"></div>
+            <!-- Modal Container -->
+            <div class="fixed inset-0 flex items-center justify-center p-4">
+                <div
+                    class="w-full max-w-md scale-100 transform rounded-2xl bg-white opacity-100 shadow-[0_0_50px_rgba(0,0,0,0.15)] transition-all duration-300"
+                >
+                    <div class="relative p-8">
+                        <!-- Close button -->
+                        <button @click="closeSuccessModal" class="absolute top-4 right-4 text-gray-400 transition-colors hover:text-gray-500">
+                            <X class="h-5 w-5" />
+                        </button>
+                        <div class="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+                            <Check class="h-6 w-6 text-green-600" />
                         </div>
-                    </div>
-                    <div class="pt-3 border-t border-dashed border-gray-300 space-y-1">
-                        <div class="flex justify-between font-bold">
-                            <span>TOTAL</span>
-                            <span>{{ formatPrice(orderDetails?.total) }}</span>
+                        <h3 class="mb-4 text-center text-lg font-medium text-gray-900">Order Complete!</h3>
+                        <div class="mb-4 border-b border-gray-100 pb-4">
+                            <h4 class="mb-3 text-sm font-medium text-gray-600">Order Details</h4>
+                            <div v-for="item in orderDetails?.orderItems" :key="item.id" class="mb-2 flex justify-between">
+                                <div class="-mx-2 flex w-full justify-between rounded-lg p-2 transition-colors hover:bg-gray-50">
+                                    <span class="text-sm text-gray-600">{{ item.product.name }} × {{ item.quantity }}</span>
+                                    <span class="text-sm font-medium">{{ formatPrice(item.price) }}</span>
+                                </div>
+                            </div>
                         </div>
+                        <div class="space-y-3 pt-2">
+                            <h4 class="mb-1 text-sm font-medium text-gray-600">Payment Summary</h4>
+                            <div class="-mx-2 rounded-lg bg-gray-50 border border-gray-100 p-2">
+                                <div class="flex justify-between text-gray-900">
+                                    <span class="font-medium">Total</span>
+                                    <span class="font-medium">{{ formatPrice(orderDetails?.total) }}</span>
+                                </div>
+                            </div>
+                            <div v-if="(orderDetails?.discount ?? 0) > 0" class="flex justify-between text-green-600">
+                                <span class="text-sm">Discount Applied</span>
+                                <span class="text-sm font-medium">-{{ formatPrice(orderDetails?.discount) }}</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-sm text-gray-600">Amount Received</span>
+                                <span class="text-sm font-medium">{{ formatPrice(orderDetails?.mnt_recu) }}</span>
+                            </div>
+                            <div class="flex justify-between text-gray-500">
+                                <span class="text-sm">Change</span>
+                                <span class="text-sm font-medium">{{ formatPrice(orderDetails?.mnt_rendu) }}</span>
+                            </div>
+                        </div>
+                        <button
+                            @click="printReceipt"
+                            class="mt-6 mb-3 w-full rounded-xl bg-gray-900 px-6 py-3 font-medium text-white shadow-sm transition-colors duration-200 hover:bg-gray-800"
+                        >
+                            <span class="flex items-center justify-center">
+                                <Printer class="mr-2 h-5 w-5" />
+                                Print Receipt
+                            </span>
+                        </button>
+                        <button
+                            @click="closeSuccessModal"
+                            class="w-full rounded-xl bg-white border border-gray-200 px-6 py-3 font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50"
+                        >
+                            New Order
+                        </button>
                     </div>
-                </div>
-
-                <div class="flex flex-col gap-3">
-                    <button
-                        @click="printReceipt"
-                        class="inline-flex w-full justify-center items-center rounded-lg bg-gray-900 px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-gray-800 transition"
-                    >
-                        <Printer class="mr-2 h-4 w-4" />
-                        Print Ticket
-                    </button>
-                    <button
-                        @click="closeSuccessModal"
-                        class="inline-flex w-full justify-center items-center rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 transition"
-                    >
-                        Start New Order
-                    </button>
                 </div>
             </div>
         </div>

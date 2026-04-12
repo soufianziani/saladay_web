@@ -170,6 +170,19 @@ class OrderStockResource extends Resource
                                 $data['created_until'],
                                 fn (Builder $query, $date): Builder => $query->whereDate('created_at', '<=', $date),
                             );
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+                 
+                        if ($data['created_from'] ?? null) {
+                            $indicators['created_from'] = 'Order from ' . \Carbon\Carbon::parse($data['created_from'])->toFormattedDateString();
+                        }
+                 
+                        if ($data['created_until'] ?? null) {
+                            $indicators['created_until'] = 'Order until ' . \Carbon\Carbon::parse($data['created_until'])->toFormattedDateString();
+                        }
+                 
+                        return $indicators;
                     }),
             ])
             ->actions([

@@ -118,7 +118,8 @@ class OrderResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('total')
                     ->money('mad')
-                    ->sortable(),
+                    ->sortable()
+                    ->summarize(Tables\Columns\Summarizers\Sum::make()->money('mad')),
                 Tables\Columns\TextColumn::make('discount')
                     ->money('mad')
                     ->sortable(),
