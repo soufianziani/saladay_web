@@ -443,12 +443,12 @@ const formatPrice = (price: number | undefined) => {
 };
 
 const getProductQuantity = (productId: number) => {
-    const item = cart.value.find(i => i.product.id === productId);
+    const item = cart.value.find((i: CartItem) => i.product.id === productId);
     return item ? item.quantity : 0;
 };
 
 const addToCart = (product: Product) => {
-    const existingItem = cart.value.find(item => item.product.id === product.id);
+    const existingItem = cart.value.find((item: CartItem) => item.product.id === product.id);
     if (existingItem) {
         existingItem.quantity++;
     } else {
@@ -460,18 +460,18 @@ const addToCart = (product: Product) => {
 };
 
 const removeFromCart = (product: Product) => {
-    cart.value = cart.value.filter(item => item.product.id !== product.id);
+    cart.value = cart.value.filter((item: CartItem) => item.product.id !== product.id);
 };
 
 const incrementProductQuantity = (product: Product) => {
-    const item = cart.value.find(i => i.product.id === product.id);
+    const item = cart.value.find((i: CartItem) => i.product.id === product.id);
     if (item) {
         item.quantity++;
     }
 };
 
 const decrementProductQuantity = (product: Product) => {
-    const item = cart.value.find(i => i.product.id === product.id);
+    const item = cart.value.find((i: CartItem) => i.product.id === product.id);
     if (item) {
         if (item.quantity > 1) {
             item.quantity--;
@@ -528,7 +528,7 @@ const printReceipt = async () => {
         if (orderDetails.value.id.toString().startsWith('TEMP_')) {
             response = await axios.post('/stock-order/temporary-receipt', {
                 order_data: {
-                    items: orderDetails.value.orderItems.map(item => ({
+                    items: orderDetails.value.orderItems.map((item: any) => ({
                         product: item.product,
                         quantity: item.quantity,
                         price: item.price
@@ -645,13 +645,12 @@ const printReceipt = async () => {
                 <div class="divider"></div>
                 ${receipt.items
                     .map(
-                        (item: { name: string; quantity: number; price: number }) => \`
-                  <div class="item-row">
-                    <span class="item-name">\${item.name}</span>
-                    <span class="item-qty">\${item.quantity}</span>
-                    <span class="item-price">\${formatPrice(item.price)}</span>
-                  </div>
-                \`,
+                        (item: { name: string; quantity: number; price: number }) => 
+                  '<div class="item-row">' +
+                    '<span class="item-name">' + item.name + '</span>' +
+                    '<span class="item-qty">' + item.quantity + '</span>' +
+                    '<span class="item-price">' + formatPrice(item.price) + '</span>' +
+                  '</div>'
                     )
                     .join('')}
               </div>
@@ -661,29 +660,24 @@ const printReceipt = async () => {
               <div class="summary">
                 <div class="item-row">
                   <span>Sous-total:</span>
-                  <span>\${formatPrice(receipt.subtotal)}</span>
+                  <span>${formatPrice(receipt.subtotal)}</span>
                 </div>
-                \${
+                ${
                     receipt.discount > 0
-                        ? \`
-                <div class="item-row">
-                  <span>Remise:</span>
-                  <span>-\${formatPrice(receipt.discount)}</span>
-                </div>
-                \`
+                        ? '<div class="item-row"><span>Remise:</span><span>-' + formatPrice(receipt.discount) + '</span></div>'
                         : ''
                 }
                 <div class="item-row">
                   <span>Mnt reçu:</span>
-                  <span>\${formatPrice(receipt.amount_received)}</span>
+                  <span>${formatPrice(receipt.amount_received)}</span>
                 </div>
                 <div class="item-row">
                   <span>Mnt rendue:</span>
-                  <span>\${formatPrice(receipt.change)}</span>
+                  <span>${formatPrice(receipt.change)}</span>
                 </div>
                 <div class="item-row total-row">
                   <span>TOTAL:</span>
-                  <span>\${formatPrice(receipt.total)}</span>
+                  <span>${formatPrice(receipt.total)}</span>
                 </div>
               </div>
 
@@ -707,7 +701,7 @@ const printReceipt = async () => {
             <\/script>
           </body>
           </html>
-        `)};
+        `);
                     receiptWindow.document.close();
                 }
             }
