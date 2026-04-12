@@ -704,10 +704,10 @@ const printReceipt = async () => {
                   }, 500);
                 }, 200);
               }
-            </script>
+            <\/script>
           </body>
           </html>
-        `);
+        `)};
                     receiptWindow.document.close();
                 }
             }
