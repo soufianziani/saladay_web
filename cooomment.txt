@@ -13,4 +13,4 @@ C:/Users/lenovo/Desktop/application saladay/saladay_web/resources/js/pages/Stock
 126|                                  <FileText class="h-5 w-5 text-gray-400" />
    |                     ^
 127|                                  Current Order
-128|                              </h2>hj
+128|                              </h2>
