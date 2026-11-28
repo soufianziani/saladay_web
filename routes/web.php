@@ -14,6 +14,8 @@ Route::post('/customer-order', [App\Http\Controllers\CustomerOrderController::cl
 Route::get('/customer-order/receipt/{id}', [App\Http\Controllers\CustomerOrderController::class, 'getReceipt'])->name('customer.order.receipt');
 Route::post('/customer-order/temporary-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getTemporaryReceipt'])->name('customer.order.temporary-receipt');
 Route::post('/customer-order/filtered-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getFilteredReceipt'])->name('customer.order.filtered-receipt');
+Route::post('/customer-order/direct-print', [App\Http\Controllers\CustomerOrderController::class, 'directPrint'])->name('customer.order.direct-print');
+Route::post('/customer-order/open-drawer', [App\Http\Controllers\CustomerOrderController::class, 'openDrawer'])->name('customer.order.open-drawer');
 Route::delete('/customer-order/{id}', [App\Http\Controllers\CustomerOrderController::class, 'destroy'])
     ->middleware(['auth', 'verified'])
     ->name('customer.order.destroy');

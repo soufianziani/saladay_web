@@ -27,6 +27,13 @@ class CategoryResource extends Resource
                 Forms\Components\TextInput::make('name')
                     ->required()
                     ->maxLength(255),
+                Forms\Components\FileUpload::make('image')
+                    ->image()
+                    ->disk('public')
+                    ->directory('categories')
+                    ->visibility('public')
+                    ->imageEditor()
+                    ->openable(),
                 Forms\Components\Toggle::make('available')
                     ->required()
                     ->default(true),
@@ -39,6 +46,10 @@ class CategoryResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->searchable(),
+                Tables\Columns\ImageColumn::make('image')
+                    ->disk('public')
+                    ->width(80)
+                    ->height(80),
                 Tables\Columns\IconColumn::make('available')
                     ->boolean(),
                 Tables\Columns\TextColumn::make('created_at')

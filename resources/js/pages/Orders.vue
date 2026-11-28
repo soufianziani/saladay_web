@@ -1,5 +1,6 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <PosLayout>
+  <div class="min-h-full bg-gray-50">
     <!-- Header -->
     <header class="bg-white shadow-sm">
       <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex justify-between items-center">
@@ -188,9 +189,11 @@
       </div>
     </div>
   </div>
+  </PosLayout>
 </template>
 
 <script setup lang="ts">
+import PosLayout from '@/layouts/PosLayout.vue'
 import { ref, computed } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import axios from 'axios'

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exam Intra Test</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        iframe {
+            width: 10%;
+            flex: 1;
+            border: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Exam Intra Test</h1>
+
+    <!-- <iframe src="https://pphhpp.vercel.app/"></iframe> -->
+
+</body>
+</html>
+
+
+
+
+========================================================================
+
+FILE: controllers/CountryController.php
+------------------------------------------------------------------------
+
+<?php
+require_once __DIR__ . '/../models/Country.php';
+
+class CountryController
+{
+    private Country $model;
+
+    public function __construct()
+    {
+        $this->model = new Country();
+    }
+
+    public function dashboard(): void
+    {
+        $keyword = trim($_GET['q'] ?? '');
+
+        $countries = $keyword !== '' ? $this->model->search($keyword) : $this->model->getAll();
+        $totalCountries  = $this->model->countCountries();
+        $totalContinents = $this->model->countContinents();
+        $totalPopulation = $this->model->getTotalPopulation();
+        $mostPopulated   = $this->model->getMostPopulated();
+
+        require __DIR__ . '/../views/dashboard.php';
+    }
+}
+
+========================================================================
+
+FILE: models/Country.php
+------------------------------------------------------------------------
+
+<?php
+require_once __DIR__ . '/../../config/database.php';
+
+class Country
+{
+    private PDO $pdo;
+
+    public function __construct()
+    {
+        $this->pdo = (new Database())->connect();
+    }
+
+    public function getAll(): array
+    {
+        return $this->pdo->query('SELECT * FROM country ORDER BY name ASC')->fetchAll();
+    }
+
+    public function search(string $keyword): array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM country WHERE name LIKE :k ORDER BY name ASC');
+        $st->execute(['k' => '%' . $keyword . '%']);
+        return $st->fetchAll();
+    }
+
+    public function countCountries(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM country')->fetchColumn();
+    }
+
+    public function countContinents(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(DISTINCT continent) FROM country')->fetchColumn();
+    }
+
+    public function getTotalPopulation(): int
+    {
+        return (int) $this->pdo->query('SELECT SUM(population) FROM country')->fetchColumn();
+    }
+
+    public function getMostPopulated(): array
+    {
+        return $this->pdo->query('SELECT name, population FROM country ORDER BY population DESC LIMIT 1')->fetch()
+            ?: ['name' => '-', 'population' => 0];
+    }
+}
+
+========================================================================
+
+FILE: views/dashboard.php
+------------------------------------------------------------------------
+
+<p>Nombre total de pays</p>
+    <h3><?= $totalCountries ?></h3>
+
+    <p>Nombre de continents</p>
+    <h3><?= $totalContinents ?></h3>
+
+    <p>Population totale</p>
+    <h3><?= $totalPopulation ?></h3>
+
+    <p><?= $mostPopulated['population'] ?></p>
+    <h3><?= $mostPopulated['name'] ?></h3>
+
+    <form method="get" class="row g-2 mb-3">
+        <input type="text" name="q" placeholder="Rechercher un pays..." value="<?= $keyword ?>">
+        <button type="submit">Rechercher</button>
+   </form>
+
+<table>
+        <tr><th>Pays</th><th>Code</th><th>Continent</th><th>Capitale</th><th>Population</th><th>Devise</th></tr>
+        <?php foreach ($countries as $c): ?>
+            <tr>
+                <td><?= $c['name'] ?></td>
+                <td><?= $c['iso_code'] ?></td>
+                <td><?= $c['continent'] ?></td>
+                <td><?= $c['capital'] ?></td>
+                <td><?= $c['population'] ?></td>
+                <td><?= $c['currency'] ?></td>
+            </tr>
+        <?php endforeach; ?>
+</table>
+
+========================================================================
+
+FILE: config/database.php
+------------------------------------------------------------------------
+
+<?php
+class Database
+{
+    public function connect(): PDO
+    {
+        try {
+            return new PDO('mysql:host=localhost;dbname=world_explorer;charset=utf8mb4','root','root');
+        } catch (PDOException $e) {
+            die('Erreur de connexion : ' . $e->getMessage());
+        }
+    }
+}
+
+FILE: controllers/CountryController.php
+------------------------------------------------------------------------
+
+<?php 
+require_once __DIR__ . "/../../app/models/Country.php";
+class CountryController{
+    private Country $country;
+
+    public function __construct() {
+        $this->country = new Country();
+    }
+    public function dashboard(){
+        $name = trim($_GET['country'] ?? '');
+        $countries = $name ? $this->country->search($name) : $this->country->getAll();
+        $totalCountries = $this->country->countCountries();
+        $totalContinents = $this->country->countContinents();
+        $totalPopulation = $this->country->getTotalPopulation();
+        $mostPopulated = $this->country->getMostPopulated();
+        require_once __DIR__ . "/../../app/views/dashboard.php";
+    }
+    public function create(){
+        require_once __DIR__ . "/../../app/views/create.php";
+    }
+
+    public function store(){
+        $name = $_POST['name'];
+        $iso_code = $_POST['iso_code'];
+        $capital = $_POST['capital'];
+        $continent = $_POST['continent'];
+        $population = $_POST['population'];
+        $currency = $_POST['currency'];
+
+        $this->country->add($name, $iso_code, $capital, $continent, $population, $currency);
+
+        header("Location: index.php");
+        exit;
+    }
+    public function delete(){
+        $id = $_GET['id'];
+
+        $this->country->delete($id);
+
+        header("Location: index.php");
+        exit;
+    }
+}
+
+========================================================================
+
+FILE: models/Country.php
+------------------------------------------------------------------------
+
+<?php
+require_once __DIR__ . "/../../config/connection.php";
+
+class Country {
+    private $pdo;
+    public function __construct() {
+        $this->pdo = DataBase::connection();
+    }
+    public function getAll(){
+        return $this->pdo->query("SELECT * FROM country ORDER BY name ASC")->fetchAll();
+    }
+    public function search($name){
+        return $this->pdo->query("SELECT * FROM country WHERE name like '%$name%'")->fetchAll();
+    }
+    public function countCountries(){
+        return $this->pdo->query("SELECT COUNT(*) FROM country")->fetchColumn();
+    }
+    public function countContinents(){
+        return $this->pdo->query("SELECT COUNT(DISTINCT continent) FROM country")->fetchColumn();
+    }
+    public function getTotalPopulation(){
+        return $this->pdo->query("SELECT SUM(population) FROM country")->fetchColumn();
+    }
+    public function getMostPopulated(){
+        return $this->pdo->query("SELECT name, population FROM country ORDER BY population DESC LIMIT 1")->fetch();
+    }
+    public function add($name, $iso_code, $capital, $continent, $population, $currency){
+        return $this->pdo->query(
+            "INSERT INTO country (name, iso_code, capital, continent, population, currency)
+            VALUES ('$name', '$iso_code', '$capital', '$continent', '$population', '$currency')"
+        );
+    }
+    public function delete($id){
+        return $this->pdo->query("DELETE FROM country WHERE id = $id");
+    }
+}
+
+========================================================================
+
+FILE: views/create.php
+------------------------------------------------------------------------
+
+<h2>Add Country</h2>
+
+<form action="index.php?action=store" method="POST">
+
+    <input type="text" name="name" placeholder="Country name" required>
+
+    <input type="text" name="iso_code" placeholder="ISO Code" required>
+
+    <input type="text" name="capital" placeholder="Capital" required>
+
+    <input type="text" name="continent" placeholder="Continent" required>
+
+    <input type="number" name="population" placeholder="Population" required>
+
+    <input type="text" name="currency" placeholder="Currency" required>
+
+    <button type="submit">Add Country</button>
+
+</form>
+
+========================================================================
+
+FILE: config/connection.php
+------------------------------------------------------------------------
+
+<?php
+class DataBase {
+    public static function connection(){
+        return new PDO("mysql:host=localhost;dbname=world_explorer;", "root", "root", [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
+        ]);
+    }
+}
+
+========================================================================
+
+FILE: public/index.php
+------------------------------------------------------------------------
+
+<?php
+require_once __DIR__ . "/../app/controllers/CountryController.php";
+
+$controller = new CountryController();
+
+
+$action = $_GET['action'] ?? 'dashboard';
+
+if ($action == 'create') {
+    $controller->create();
+}
+elseif ($action == 'store') {
+    $controller->store();
+}
+elseif ($action == 'delete') {
+    $controller->delete();
+}
+else {
+    $controller->dashboard();
+}

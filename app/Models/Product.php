@@ -14,6 +14,7 @@ class Product extends Model
 
     protected $fillable = [
         'name',
+        'affichage_name',
         'price',
         'image',
         'earn',

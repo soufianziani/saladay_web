@@ -1,5 +1,6 @@
 <template>
-    <div class="min-h-screen bg-gray-50 text-gray-950 font-sans antialiased selection:bg-gray-900 selection:text-white pb-20 lg:pb-0">
+    <PosLayout>
+    <div class="min-h-full bg-gray-50 text-gray-950 font-sans antialiased selection:bg-gray-900 selection:text-white pb-20 lg:pb-0">
         <!-- Header -->
         <header class="sticky top-0 z-40 w-full backdrop-blur flex-none border-b border-gray-950/5 bg-white/80 shadow-sm">
             <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
@@ -338,9 +339,11 @@
             </div>
         </div>
     </div>
+    </PosLayout>
 </template>
 
 <script setup lang="ts">
+import PosLayout from '@/layouts/PosLayout.vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { AlertCircle, Check, LoaderCircle, Minus, Plus, Printer, X, ShoppingCart, FileText, Image } from 'lucide-vue-next';

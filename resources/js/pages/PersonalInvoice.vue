@@ -1,5 +1,6 @@
 <template>
-    <div class="min-h-screen bg-gray-50">
+    <PosLayout>
+    <div class="min-h-full bg-gray-50">
         <!-- Header -->
         <header class="bg-white shadow-sm">
             <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
@@ -187,9 +188,11 @@
             </div>
         </div>
     </div>
+    </PosLayout>
 </template>
 
 <script setup lang="ts">
+import PosLayout from '@/layouts/PosLayout.vue';
 import { Link } from '@inertiajs/vue3';
 import { AlertCircle, ArrowLeft, FileText, Package, Plus, Trash2, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';

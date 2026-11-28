@@ -172,7 +172,7 @@ class CustomerOrderController extends Controller
                 'date' => $order->created_at->format('Y-m-d H:i:s'),
                 'items' => $order->orderItems->map(function($item) {
                     return [
-                        'name' => $item->product->name,
+                        'name' => $item->product->affichage_name ?: $item->product->name,
                         'quantity' => $item->quantity,
                         'price' => $item->price,
                     ];
@@ -206,7 +206,7 @@ class CustomerOrderController extends Controller
                 'date' => now()->format('Y-m-d H:i:s'),
                 'items' => collect($orderData['items'])->map(function($item) {
                     return [
-                        'name' => $item['product']['name'],
+                        'name' => $item['product']['affichage_name'] ?? $item['product']['name'],
                         'quantity' => $item['quantity'],
                         'price' => $item['price'],
                     ];
@@ -244,7 +244,7 @@ class CustomerOrderController extends Controller
                 $productId = $item->product->id;
                 if (!isset($products[$productId])) {
                     $products[$productId] = [
-                        'name' => $item->product->name,
+                        'name' => $item->product->affichage_name ?: $item->product->name,
                         'quantity' => 0,
                         'price' => $item->price,
                         'total' => 0
@@ -270,6 +270,91 @@ class CustomerOrderController extends Controller
                 'order_count' => $orders->count(),
                 'total_discount' => $totalDiscount,
             ]
+        ]);
+    }
+
+    public function directPrint(Request $request)
+    {
+        $validated = $request->validate([
+            'items' => 'required|array|min:1',
+            'items.*.name' => 'required|string',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.price' => 'required|numeric',
+            'subtotal' => 'required|numeric',
+            'discount' => 'required|numeric',
+            'total' => 'required|numeric',
+            'amount_received' => 'required|numeric',
+            'change' => 'required|numeric',
+            'date' => 'required|string',
+            'discount_platform' => 'nullable|string',
+        ]);
+
+        $tmpFile = storage_path('app/tmp_receipt_' . uniqid() . '.json');
+        $scriptPath = storage_path('app/scripts/print_receipt.ps1');
+
+        try {
+            file_put_contents($tmpFile, json_encode($validated, JSON_UNESCAPED_UNICODE));
+
+            $cmd = sprintf(
+                'powershell -NoProfile -ExecutionPolicy Bypass -File %s -JsonPath %s 2>&1',
+                escapeshellarg($scriptPath),
+                escapeshellarg($tmpFile)
+            );
+
+            exec($cmd, $output, $exitCode);
+
+            if ($exitCode !== 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Direct print failed: ' . implode("\n", $output),
+                ], 500);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Receipt sent to printer',
+            ]);
+        } finally {
+            if (file_exists($tmpFile)) {
+                @unlink($tmpFile);
+            }
+        }
+    }
+
+    public function openDrawer()
+    {
+        $exePath = storage_path('app/scripts/open_drawer.exe');
+
+        if (file_exists($exePath)) {
+            if (PHP_OS_FAMILY === 'Windows') {
+                pclose(popen('start /B "" ' . escapeshellarg($exePath), 'r'));
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Cash drawer pulse dispatched',
+                ]);
+            }
+
+            exec(sprintf('%s 2>&1', escapeshellarg($exePath)), $output, $exitCode);
+        } else {
+            $scriptPath = storage_path('app/scripts/open_drawer.ps1');
+            $cmd = sprintf(
+                'powershell -NoProfile -ExecutionPolicy Bypass -File %s 2>&1',
+                escapeshellarg($scriptPath)
+            );
+            exec($cmd, $output, $exitCode);
+        }
+
+        if ($exitCode !== 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to open cash drawer: ' . implode("\n", $output),
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Cash drawer opened',
         ]);
     }
 
