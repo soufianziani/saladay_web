@@ -29,9 +29,95 @@ class CustomerOrderController extends Controller
             }])
             ->get();
 
+        $menuOrder = [
+            'Taco Day' => [
+                'Poulet', 'Poulet XL',
+                'Shawarma', 'Shawarma XL',
+                'Escalope', 'Escalope XL',
+                'Viande Hachée', 'Viande Hachée XL',
+                'Mixte', 'Mixte XL',
+            ],
+            'Burger' => [
+                'Suprême', 'Double Clash', 'Crunchy', 'Big Smokey',
+                'Tropicale', 'Jalapeños', 'Caramel', 'Buffalo',
+            ],
+            'Taco Bowl' => [
+                'Poulet', 'Escalope', 'Viande Hachée', 'Mixte', 'Shawarma',
+            ],
+            'Tafrnout' => [
+                'Poulet', 'Escalope', 'Mixte', 'Viande Hachée', 'Shawarma',
+            ],
+            'Golden Box' => [
+                'Golden Box',
+            ],
+            'Salade' => [
+                'Saumon', 'Poulet Crevettes',
+                'Poulet', 'Escalope Thon',
+                'Calamar', 'Thon',
+            ],
+            'Jus naturels' => [
+                'Solaris', 'Solaris XL',
+                'Fresca', 'Fresca XL',
+                'Grenoo', 'Grenoo XL',
+                'Mango', 'Mango XL',
+                'Detox', 'Detox XL',
+                'Berbery', 'Berbery XL',
+                'Blueberry', 'Blueberry XL',
+                'Avocado', 'Avocado XL',
+                'Oranban', 'Oranban XL',
+                'Mojito Classique', 'Mojito Fraise', 'Milk-shake Fraise',
+            ],
+            'Suppléments' => [
+                'Cheddar', 'Jalapeños', 'Frites', 'Cornichons',
+                'Sauce', 'Eau', 'Boisson', 'Oulmès', 'Oignons Crispy',
+            ],
+        ];
+
+        $categoryOrder = array_flip(array_keys($menuOrder));
+
+        $categories = $categories
+            ->sortBy(fn ($cat) => $categoryOrder[$cat->name] ?? PHP_INT_MAX)
+            ->values()
+            ->map(function ($cat) use ($menuOrder) {
+                if (isset($menuOrder[$cat->name])) {
+                    $productOrder = array_flip($menuOrder[$cat->name]);
+                    $sorted = $cat->products
+                        ->sortBy(fn ($p) => $productOrder[$p->name] ?? PHP_INT_MAX)
+                        ->values();
+                    $cat->setRelation('products', $sorted);
+                }
+                return $cat;
+            });
+
         return Inertia::render('CustomerOrder', [
             'categories' => $categories,
+            'dailyOrderNumber' => $this->getDailyCounter()['seq'],
         ]);
+    }
+
+    private function getDailyCounter(): array
+    {
+        $path = storage_path('app/daily_order_counter.json');
+        $today = now()->toDateString();
+
+        if (file_exists($path)) {
+            $data = json_decode((string) file_get_contents($path), true);
+            if (is_array($data) && ($data['date'] ?? null) === $today) {
+                return ['date' => $today, 'seq' => (int) ($data['seq'] ?? 0)];
+            }
+        }
+
+        return ['date' => $today, 'seq' => 0];
+    }
+
+    private function incrementDailyCounter(): int
+    {
+        $path = storage_path('app/daily_order_counter.json');
+        $counter = $this->getDailyCounter();
+        $counter['seq']++;
+        file_put_contents($path, json_encode($counter));
+
+        return $counter['seq'];
     }
 
     public function store(Request $request)
@@ -88,16 +174,28 @@ class CustomerOrderController extends Controller
                 $saveOrder = $request->input('save_order', true);
                 
                 if ($saveOrder) {
-                    // Save order to database
-                    $order = Order::create([
-                        'total' => $total,
-                        'discount' => $discount,
-                        'mnt_recu' => $mnt_recu,
-                        'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
-                        'status' => 'complete',
-                        'created_at' => now(),
-                        'updated_at' => now()
-                    ]);
+                    $editingOrderId = $request->input('editing_order_id');
+                    $order = $editingOrderId ? Order::find($editingOrderId) : null;
+
+                    if ($order) {
+                        $order->update([
+                            'total' => $finalTotal,
+                            'discount' => $discount,
+                            'mnt_recu' => $mnt_recu,
+                            'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                        ]);
+                        $order->orderItems()->delete();
+                    } else {
+                        $order = Order::create([
+                            'total' => $total,
+                            'discount' => $discount,
+                            'mnt_recu' => $mnt_recu,
+                            'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                            'status' => 'complete',
+                            'created_at' => now(),
+                            'updated_at' => now()
+                        ]);
+                    }
 
                     foreach ($items as $item) {
                         $order->orderItems()->create([
@@ -132,9 +230,12 @@ class CustomerOrderController extends Controller
                     ];
                 }
 
+                $dailyNumber = $this->incrementDailyCounter();
+
                 return response()->json([
                     'success' => true,
                     'order' => $orderData,
+                    'daily_number' => $dailyNumber,
                     'message' => $saveOrder ? 'تم إنشاء الطلب بنجاح' : 'تم إنشاء الإيصال بنجاح (غير محفوظ في قاعدة البيانات)',
                     'saved_to_database' => $saveOrder
                 ], 201);
@@ -287,42 +388,192 @@ class CustomerOrderController extends Controller
             'change' => 'required|numeric',
             'date' => 'required|string',
             'discount_platform' => 'nullable|string',
+            'client_phone' => 'nullable|string',
+            'order_id' => 'nullable',
+            'order_type' => 'nullable|string',
         ]);
 
         $tmpFile = storage_path('app/tmp_receipt_' . uniqid() . '.json');
-        $scriptPath = storage_path('app/scripts/print_receipt.ps1');
+        $exePath = storage_path('app/scripts/print_receipt.exe');
 
-        try {
-            file_put_contents($tmpFile, json_encode($validated, JSON_UNESCAPED_UNICODE));
+        file_put_contents($tmpFile, json_encode($validated, JSON_UNESCAPED_UNICODE));
 
-            $cmd = sprintf(
-                'powershell -NoProfile -ExecutionPolicy Bypass -File %s -JsonPath %s 2>&1',
-                escapeshellarg($scriptPath),
-                escapeshellarg($tmpFile)
-            );
+        if (file_exists($exePath)) {
+            if (PHP_OS_FAMILY === 'Windows') {
+                $drawerExe = storage_path('app/scripts/open_drawer.exe');
+                if (file_exists($drawerExe)) {
+                    pclose(popen('start /B "" ' . escapeshellarg($drawerExe), 'r'));
+                }
 
-            exec($cmd, $output, $exitCode);
+                $bgCmd = sprintf(
+                    'start /B "" cmd /c "%s %s & del /q %s"',
+                    escapeshellarg($exePath),
+                    escapeshellarg($tmpFile),
+                    escapeshellarg($tmpFile)
+                );
+                pclose(popen($bgCmd, 'r'));
 
-            if ($exitCode !== 0) {
                 return response()->json([
-                    'success' => false,
-                    'message' => 'Direct print failed: ' . implode("\n", $output),
-                ], 500);
+                    'success' => true,
+                    'message' => 'Receipt sent to printer',
+                ]);
             }
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Receipt sent to printer',
-            ]);
-        } finally {
-            if (file_exists($tmpFile)) {
-                @unlink($tmpFile);
+            try {
+                exec(sprintf('%s %s 2>&1', escapeshellarg($exePath), escapeshellarg($tmpFile)), $output, $exitCode);
+            } finally {
+                if (file_exists($tmpFile)) {
+                    @unlink($tmpFile);
+                }
+            }
+        } else {
+            $scriptPath = storage_path('app/scripts/print_receipt.ps1');
+            try {
+                $cmd = sprintf(
+                    'powershell -NoProfile -ExecutionPolicy Bypass -File %s -JsonPath %s 2>&1',
+                    escapeshellarg($scriptPath),
+                    escapeshellarg($tmpFile)
+                );
+                exec($cmd, $output, $exitCode);
+            } finally {
+                if (file_exists($tmpFile)) {
+                    @unlink($tmpFile);
+                }
             }
         }
+
+        if ($exitCode !== 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Direct print failed: ' . implode("\n", $output),
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Receipt sent to printer',
+        ]);
     }
 
-    public function openDrawer()
+    public function recentOrders()
     {
+        $orders = Order::with('orderItems.product')
+            ->whereDate('created_at', now()->toDateString())
+            ->orderBy('created_at', 'desc')
+            ->limit(25)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'orders' => $orders,
+        ]);
+    }
+
+    private function getPromosList(): array
+    {
+        $path = storage_path('app/promos.json');
+        if (!file_exists($path)) {
+            return [];
+        }
+        $data = json_decode((string) file_get_contents($path), true);
+
+        return is_array($data) ? $data : [];
+    }
+
+    public function promosIndex()
+    {
+        return Inertia::render('Promos', [
+            'promos' => $this->getPromosList(),
+        ]);
+    }
+
+    public function promosStore(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:120',
+            'price' => 'required|numeric|min:0',
+            'description' => 'nullable|string|max:255',
+        ]);
+
+        $promos = $this->getPromosList();
+        $promo = [
+            'id' => uniqid('promo_'),
+            'name' => $validated['name'],
+            'price' => (float) $validated['price'],
+            'description' => $validated['description'] ?? '',
+            'created_at' => now()->toDateTimeString(),
+        ];
+        array_unshift($promos, $promo);
+        file_put_contents(storage_path('app/promos.json'), json_encode($promos, JSON_UNESCAPED_UNICODE));
+
+        return response()->json([
+            'success' => true,
+            'promos' => $promos,
+        ]);
+    }
+
+    public function promosDestroy($id)
+    {
+        $promos = array_values(array_filter($this->getPromosList(), fn ($p) => ($p['id'] ?? '') !== $id));
+        file_put_contents(storage_path('app/promos.json'), json_encode($promos, JSON_UNESCAPED_UNICODE));
+
+        return response()->json([
+            'success' => true,
+            'promos' => $promos,
+        ]);
+    }
+
+    public function resetDailyCounter(Request $request)
+    {
+        $expectedPin = (string) env('CAISSE_PIN', '171197');
+        $providedPin = (string) $request->input('pin', '');
+
+        if ($providedPin !== $expectedPin) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Code PIN incorrect',
+            ], 403);
+        }
+
+        $counter = ['date' => now()->toDateString(), 'seq' => 0];
+        file_put_contents(storage_path('app/daily_order_counter.json'), json_encode($counter));
+
+        return response()->json([
+            'success' => true,
+            'daily_number' => 0,
+            'message' => 'Compteur journalier réinitialisé',
+        ]);
+    }
+
+    public function verifyPin(Request $request)
+    {
+        $expectedPin = (string) env('CAISSE_PIN', '171197');
+        $providedPin = (string) $request->input('pin', '');
+
+        if ($providedPin !== $expectedPin) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Code PIN incorrect',
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+        ]);
+    }
+
+    public function openDrawer(Request $request)
+    {
+        $expectedPin = (string) env('CAISSE_PIN', '171197');
+        $providedPin = (string) $request->input('pin', '');
+
+        if ($providedPin !== $expectedPin) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Code PIN incorrect',
+            ], 403);
+        }
+
         $exePath = storage_path('app/scripts/open_drawer.exe');
 
         if (file_exists($exePath)) {

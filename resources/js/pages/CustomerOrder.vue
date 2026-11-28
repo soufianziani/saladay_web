@@ -23,49 +23,43 @@
                                 </button>
                             </div>
 
-                            <!-- When browsing products: Horizontal Category Strip -->
-                            <div v-else class="relative flex min-w-0 flex-1 items-center">
-                                <button
-                                    type="button"
-                                    @click="scrollCategories(-280)"
-                                    class="mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 transition-colors hover:bg-gray-200"
-                                >
-                                    <ChevronLeft class="h-4 w-4" />
-                                </button>
+                            <!-- When browsing products: Horizontal Category Strip (big icons, all visible without arrows) -->
+                            <div v-else class="flex min-w-0 flex-1 items-center">
+                                <div ref="categoriesScrollRef" class="flex flex-1 items-center gap-1.5 py-0.5">
+                                    <!-- Compact stacked Categories + All buttons -->
+                                    <div class="flex h-24 w-14 shrink-0 flex-col gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="goToCategoriesHome"
+                                            class="flex flex-1 flex-col items-center justify-center rounded-xl border border-gray-200 bg-gray-50 px-1 text-gray-700 transition-all hover:border-green-300 hover:bg-green-50 hover:text-green-700"
+                                            title="Back to Categories"
+                                        >
+                                            <LayoutGrid class="h-3.5 w-3.5" />
+                                            <span class="mt-0.5 text-[9px] leading-none font-bold">Home</span>
+                                        </button>
 
-                                <div ref="categoriesScrollRef" class="no-scrollbar flex flex-1 space-x-2.5 overflow-x-auto scroll-smooth py-0.5">
-                                    <!-- Back to Categories Home -->
-                                    <button
-                                        type="button"
-                                        @click="goToCategoriesHome"
-                                        class="flex h-24 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border border-gray-200 bg-gray-50 p-2 text-gray-700 transition-all hover:border-green-300 hover:bg-green-50 hover:text-green-700"
-                                    >
-                                        <LayoutGrid class="mb-1 h-5 w-5" />
-                                        <span class="text-center text-xs font-bold">Categories</span>
-                                    </button>
+                                        <button
+                                            type="button"
+                                            @click="viewAllProducts"
+                                            :class="[
+                                                'flex flex-1 items-center justify-center rounded-xl border px-1 transition-all',
+                                                selectedCategory === null && showAllProducts
+                                                    ? 'border-green-600 bg-green-600 text-white shadow-sm'
+                                                    : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300 hover:bg-gray-50',
+                                            ]"
+                                        >
+                                            <span class="text-[11px] font-bold">All</span>
+                                        </button>
+                                    </div>
 
-                                    <!-- All Products Card -->
-                                    <button
-                                        type="button"
-                                        @click="viewAllProducts"
-                                        :class="[
-                                            'flex h-24 w-20 shrink-0 items-center justify-center rounded-2xl border p-2 transition-all',
-                                            selectedCategory === null && showAllProducts
-                                                ? 'border-green-600 bg-green-600 text-white shadow-sm'
-                                                : 'border-gray-100 bg-white text-gray-800 hover:border-gray-200 hover:bg-gray-50',
-                                        ]"
-                                    >
-                                        <span class="text-center text-sm font-bold">All</span>
-                                    </button>
-
-                                    <!-- Category Cards -->
+                                    <!-- Category Cards (bigger & clearer) -->
                                     <button
                                         v-for="category in categories"
                                         :key="category.id"
                                         type="button"
                                         @click="selectCategory(category.id)"
                                         :class="[
-                                            'flex h-24 w-24 shrink-0 flex-col items-center justify-between rounded-2xl border p-1.5 transition-all',
+                                            'group flex h-24 min-w-0 flex-1 flex-col items-center justify-between rounded-2xl border p-1.5 transition-all',
                                             selectedCategory === category.id
                                                 ? 'border-green-600 bg-green-600 text-white shadow-sm'
                                                 : 'border-gray-100 bg-white text-gray-800 hover:border-gray-200 hover:bg-gray-50',
@@ -76,40 +70,32 @@
                                                 v-if="category.image_url"
                                                 :src="category.image_url"
                                                 :alt="category.name"
-                                                class="h-full w-full object-contain"
+                                                class="h-full w-full object-contain transition-transform duration-200 group-hover:scale-110"
                                             />
                                             <UtensilsCrossed v-else class="h-6 w-6 text-gray-400" />
                                         </div>
                                         <span class="w-full truncate text-center text-xs font-semibold">{{ category.name }}</span>
                                     </button>
                                 </div>
-
-                                <button
-                                    type="button"
-                                    @click="scrollCategories(280)"
-                                    class="ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 transition-colors hover:bg-gray-200"
-                                >
-                                    <ChevronRight class="h-4 w-4" />
-                                </button>
                             </div>
 
-                            <!-- Search + View Toggle -->
-                            <div class="flex shrink-0 items-center space-x-2 xl:border-l xl:border-gray-100 xl:pl-3">
-                                <div class="relative flex-1 xl:w-56">
-                                    <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                            <!-- Search + View Toggle (compact) -->
+                            <div class="flex shrink-0 items-center space-x-1.5 xl:border-l xl:border-gray-100 xl:pl-2">
+                                <div class="relative flex-1 xl:w-28">
+                                    <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
                                     <input
                                         v-model="searchQuery"
                                         type="text"
-                                        placeholder="Search product..."
-                                        class="w-full rounded-xl border border-gray-200 bg-gray-50/70 py-2 pr-8 pl-9 text-sm text-gray-900 placeholder-gray-400 focus:border-green-500 focus:bg-white focus:ring-2 focus:ring-green-500/20 focus:outline-none"
+                                        placeholder="Search..."
+                                        class="w-full rounded-xl border border-gray-200 bg-gray-50/70 py-1.5 pr-7 pl-8 text-xs text-gray-900 placeholder-gray-400 focus:border-green-500 focus:bg-white focus:ring-2 focus:ring-green-500/20 focus:outline-none"
                                     />
                                     <button
                                         v-if="searchQuery"
                                         type="button"
                                         @click="searchQuery = ''"
-                                        class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                        class="absolute top-1/2 right-2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                                     >
-                                        <X class="h-3.5 w-3.5" />
+                                        <X class="h-3 w-3" />
                                     </button>
                                 </div>
 
@@ -118,27 +104,27 @@
                                         type="button"
                                         @click="viewMode = 'grid'"
                                         :class="[
-                                            'flex h-9 w-9 items-center justify-center rounded-xl border transition-colors',
+                                            'flex h-8 w-8 items-center justify-center rounded-xl border transition-colors',
                                             viewMode === 'grid'
                                                 ? 'border-green-600 bg-green-600 text-white'
                                                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
                                         ]"
                                         title="Grid view"
                                     >
-                                        <LayoutGrid class="h-4 w-4" />
+                                        <LayoutGrid class="h-3.5 w-3.5" />
                                     </button>
                                     <button
                                         type="button"
                                         @click="viewMode = 'list'"
                                         :class="[
-                                            'flex h-9 w-9 items-center justify-center rounded-xl border transition-colors',
+                                            'flex h-8 w-8 items-center justify-center rounded-xl border transition-colors',
                                             viewMode === 'list'
                                                 ? 'border-green-600 bg-green-600 text-white'
                                                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
                                         ]"
                                         title="List view"
                                     >
-                                        <List class="h-4 w-4" />
+                                        <List class="h-3.5 w-3.5" />
                                     </button>
                                 </template>
                             </div>
@@ -355,7 +341,7 @@
                     <div class="flex shrink-0 items-stretch gap-2">
                         <!-- Save Order Toggle Card -->
                         <div
-                            @click="toggleSaveOrder"
+                            @click="openPinModal('save_order')"
                             class="flex min-w-0 flex-1 cursor-pointer items-center justify-between rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-xs transition-colors hover:bg-gray-50/70"
                         >
                             <div class="flex min-w-0 items-center space-x-2.5">
@@ -376,6 +362,17 @@
                                 <div class="h-4 w-4 rounded-full bg-white shadow-sm"></div>
                             </div>
                         </div>
+
+                        <!-- Fin de service / Reset Daily Order Number (PIN protected) -->
+                        <button
+                            type="button"
+                            @click="openPinModal('reset_counter')"
+                            :title="`Fin de service (N° actuel: ${currentDailySeq}) - Cliquer pour réinitialiser à 1`"
+                            aria-label="Fin de service (Reset N°)"
+                            class="flex w-12 shrink-0 items-center justify-center rounded-2xl border border-gray-100 bg-white text-gray-600 shadow-xs transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                        >
+                            <RotateCcw class="h-4 w-4" />
+                        </button>
 
                         <!-- Fullscreen Toggle Button (Icon Only) -->
                         <button
@@ -406,16 +403,112 @@
                                     {{ totalCartItems }}
                                 </span>
                             </div>
-                            <button
-                                v-if="cart.length > 0"
-                                type="button"
-                                @click="clearCart"
-                                class="flex items-center space-x-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-red-500 transition-colors hover:bg-red-50"
-                                title="Clear cart"
-                            >
-                                <Trash2 class="h-3.5 w-3.5" />
-                                <span>Clear</span>
+                            <div class="flex items-center space-x-1">
+                                <button
+                                    v-if="cart.length > 0"
+                                    type="button"
+                                    @click="holdCurrentOrder"
+                                    class="flex h-7 items-center space-x-1 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[11px] font-semibold text-amber-700 transition-colors hover:bg-amber-100"
+                                    title="Mettre la commande en attente"
+                                >
+                                    <PauseCircle class="h-3.5 w-3.5" />
+                                    <span>Attente</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="showHeldOrdersModal = true"
+                                    class="relative flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
+                                    title="Commandes en attente"
+                                >
+                                    <Clock class="h-3.5 w-3.5" />
+                                    <span
+                                        v-if="heldOrders.length > 0"
+                                        class="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
+                                    >
+                                        {{ heldOrders.length }}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="openPinModal('recent_orders')"
+                                    class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
+                                    title="Reprendre une commande passée"
+                                >
+                                    <History class="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                    v-if="cart.length > 0"
+                                    type="button"
+                                    @click="clearCart"
+                                    class="flex h-7 w-7 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50"
+                                    title="Clear cart"
+                                >
+                                    <Trash2 class="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Editing Completed Order Banner -->
+                        <div
+                            v-if="editingOrderId !== null"
+                            class="flex shrink-0 items-center justify-between border-b border-blue-100 bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-700"
+                        >
+                            <span>Modification Commande #{{ editingOrderId }}</span>
+                            <button type="button" @click="cancelEditingOrder" class="text-[11px] underline hover:text-blue-900">
+                                Annuler
                             </button>
+                        </div>
+
+                        <!-- Order Type: Sur place / À emporter -->
+                        <div class="shrink-0 border-b border-gray-100 bg-gray-50/50 px-3.5 py-2">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <button
+                                    type="button"
+                                    @click="selectOrderType('sur_place')"
+                                    :class="[
+                                        'flex items-center justify-center rounded-xl border py-1.5 text-xs font-semibold transition-all',
+                                        orderType === 'sur_place'
+                                            ? 'border-green-600 bg-green-600 text-white shadow-xs'
+                                            : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
+                                    ]"
+                                >
+                                    <UtensilsCrossed class="mr-1.5 h-3.5 w-3.5" />
+                                    Sur place
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="selectOrderType('emporter')"
+                                    :class="[
+                                        'flex items-center justify-center rounded-xl border py-1.5 text-xs font-semibold transition-all',
+                                        orderType === 'emporter'
+                                            ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                                            : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
+                                    ]"
+                                >
+                                    <ShoppingBag class="mr-1.5 h-3.5 w-3.5" />
+                                    À emporter
+                                </button>
+                            </div>
+
+                            <!-- Client Phone Input (only shown for À emporter) -->
+                            <div v-if="orderType === 'emporter'" class="relative mt-2">
+                                <Phone class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-amber-600" />
+                                <input
+                                    ref="clientPhoneInputRef"
+                                    v-model="clientPhone"
+                                    type="tel"
+                                    placeholder="Téléphone client (ex: 06...)"
+                                    class="w-full rounded-xl border border-amber-200 bg-white py-1.5 pr-7 pl-8 text-xs font-semibold text-gray-900 placeholder-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
+                                />
+                                <button
+                                    v-if="clientPhone"
+                                    type="button"
+                                    @click="clientPhone = ''"
+                                    class="absolute top-1/2 right-2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                >
+                                    <X class="h-3.5 w-3.5" />
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Expanded Cart Items List (Scrollable) -->
@@ -702,7 +795,7 @@
                             <!-- Complete Order Button -->
                             <button
                                 type="button"
-                                @click="showConfirmModal = true"
+                                @click="submitOrder"
                                 :disabled="!canSubmitOrder"
                                 :class="[
                                     'flex w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-bold text-white transition-colors focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none',
@@ -720,85 +813,11 @@
             </main>
         </div>
 
-        <!-- Confirm Modal -->
-        <div v-if="showConfirmModal" class="fixed inset-0 z-50 transition-opacity duration-300 ease-out">
-            <div class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 flex items-center justify-center p-4">
-                <div class="w-full max-w-md rounded-2xl bg-white shadow-xl">
-                    <div class="relative p-6 sm:p-8">
-                        <button @click="showConfirmModal = false" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
-                            <X class="h-5 w-5" />
-                        </button>
-                        <h3 class="mb-5 text-xl font-semibold text-gray-900">Confirm Order</h3>
-                        <div class="space-y-4">
-                            <div class="border-b border-gray-100 pb-4">
-                                <h4 class="mb-2.5 text-sm font-medium text-gray-600">Order Items</h4>
-                                <div class="max-h-64 overflow-y-auto">
-                                    <div v-for="item in cart" :key="item.product.id" class="mb-2 flex justify-between rounded-lg p-2 hover:bg-gray-50">
-                                        <div class="text-sm text-gray-700">
-                                            <div class="font-medium">{{ item.product.name }}</div>
-                                            <div class="text-xs text-gray-500">{{ item.quantity }} x {{ formatPrice(item.product.price) }}</div>
-                                        </div>
-                                        <span class="text-sm font-semibold">{{ formatPrice(item.product.price * item.quantity) }}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="rounded-xl bg-gray-50 p-3 space-y-1.5">
-                                <div class="flex justify-between text-sm text-gray-700">
-                                    <span>Subtotal</span>
-                                    <span class="font-medium">{{ formatPrice(subtotal) }}</span>
-                                </div>
-                                <div v-if="discountAmount > 0" class="flex justify-between text-sm text-green-600">
-                                    <span>Discount</span>
-                                    <span class="font-medium">-{{ formatPrice(discountAmount) }}</span>
-                                </div>
-                                <div class="flex justify-between text-sm font-bold text-gray-900">
-                                    <span>Total</span>
-                                    <span>{{ formatPrice(total) }}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mt-4">
-                            <button
-                                type="button"
-                                @click="openCashDrawer"
-                                :disabled="openingDrawer || processing"
-                                class="flex w-full items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
-                            >
-                                <LoaderCircle v-if="openingDrawer" class="mr-2 h-4 w-4 animate-spin" />
-                                <Banknote v-else class="mr-2 h-4 w-4" />
-                                Open Caisse
-                            </button>
-                        </div>
-                        <div class="mt-3 flex gap-3">
-                            <button
-                                @click="submitOrder"
-                                class="flex-1 rounded-xl bg-green-600 px-6 py-3 font-medium text-white shadow-sm hover:bg-green-700 disabled:opacity-50"
-                                :disabled="processing"
-                            >
-                                <span class="flex items-center justify-center">
-                                    <LoaderCircle v-if="processing" class="mr-2 -ml-1 h-4 w-4 animate-spin text-white" />
-                                    {{ processing ? 'Processing...' : 'Confirm' }}
-                                </span>
-                            </button>
-                            <button
-                                @click="showConfirmModal = false"
-                                class="flex-1 rounded-xl border border-gray-200 bg-white px-6 py-3 font-medium text-gray-700 hover:bg-gray-50"
-                                :disabled="processing"
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Success Modal -->
         <div v-if="showSuccessModal" class="fixed inset-0 z-50 transition-opacity duration-300 ease-out">
             <div class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
             <div class="fixed inset-0 flex items-center justify-center p-4">
-                <div class="w-full max-w-md rounded-2xl bg-white shadow-xl">
+                <div class="w-full max-w-lg rounded-2xl bg-white shadow-xl">
                     <div class="relative p-6 sm:p-8">
                         <button @click="closeSuccessModal" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
                             <X class="h-5 w-5" />
@@ -831,19 +850,31 @@
                                 <span class="font-medium">{{ formatPrice(orderDetails?.mnt_rendu) }}</span>
                             </div>
                         </div>
-                        <button
-                            @click="printReceipt"
-                            class="mt-6 mb-3 flex w-full items-center justify-center rounded-xl bg-blue-600 px-6 py-3 font-medium text-white shadow-sm hover:bg-blue-700"
-                        >
-                            <Printer class="mr-2 h-5 w-5" />
-                            Print Receipt
-                        </button>
-                        <button
-                            @click="closeSuccessModal"
-                            class="w-full rounded-xl bg-green-600 px-6 py-3 font-medium text-white shadow-sm hover:bg-green-700"
-                        >
-                            New Order
-                        </button>
+                        <div class="mt-6 grid grid-cols-3 gap-2.5">
+                            <button
+                                type="button"
+                                @click="printReceipt"
+                                class="flex items-center justify-center rounded-xl bg-blue-600 px-3 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 sm:text-sm"
+                            >
+                                <Printer class="mr-1.5 h-4 w-4 shrink-0" />
+                                Print Receipt
+                            </button>
+                            <button
+                                type="button"
+                                @click="openPinModal('open_drawer')"
+                                class="flex items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-semibold text-amber-800 shadow-xs transition-colors hover:bg-amber-100 active:scale-95 sm:text-sm"
+                            >
+                                <Lock class="mr-1.5 h-4 w-4 shrink-0" />
+                                Open Caisse
+                            </button>
+                            <button
+                                type="button"
+                                @click="closeSuccessModal"
+                                class="flex items-center justify-center rounded-xl bg-green-600 px-3 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:text-sm"
+                            >
+                                New Order
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -916,6 +947,189 @@
                             </button>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Held Orders Modal -->
+        <div v-if="showHeldOrdersModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="showHeldOrdersModal = false"></div>
+            <div class="relative z-10 w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+                <div class="mb-4 flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <Clock class="h-5 w-5 text-amber-600" />
+                        <h3 class="text-base font-bold text-gray-900">Commandes en attente ({{ heldOrders.length }})</h3>
+                    </div>
+                    <button type="button" @click="showHeldOrdersModal = false" class="text-gray-400 hover:text-gray-600">
+                        <X class="h-5 w-5" />
+                    </button>
+                </div>
+
+                <div v-if="heldOrders.length === 0" class="py-8 text-center text-xs text-gray-500">
+                    Aucune commande en attente
+                </div>
+
+                <div v-else class="max-h-80 space-y-2.5 overflow-y-auto">
+                    <div
+                        v-for="held in heldOrders"
+                        :key="held.id"
+                        class="rounded-xl border border-gray-100 bg-gray-50 p-3"
+                    >
+                        <div class="mb-1.5 flex items-center justify-between">
+                            <span class="text-xs font-bold text-gray-900">{{ held.label }}</span>
+                            <span class="text-xs font-extrabold text-green-600">{{ formatPrice(held.total) }}</span>
+                        </div>
+                        <p class="mb-2 truncate text-[11px] text-gray-500">
+                            {{ held.cart.map((i) => `${i.quantity}x ${i.product.name}`).join(', ') }}
+                        </p>
+                        <div class="flex gap-2">
+                            <button
+                                type="button"
+                                @click="resumeHeldOrder(held.id)"
+                                class="flex-1 rounded-lg bg-green-600 py-1.5 text-xs font-bold text-white hover:bg-green-700"
+                            >
+                                Reprendre
+                            </button>
+                            <button
+                                type="button"
+                                @click="deleteHeldOrder(held.id)"
+                                class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100"
+                            >
+                                Supprimer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Completed Orders Modal (Reopen & Add Items) -->
+        <div v-if="showRecentOrdersModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="showRecentOrdersModal = false"></div>
+            <div class="relative z-10 w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+                <div class="mb-4 flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <History class="h-5 w-5 text-blue-600" />
+                        <h3 class="text-base font-bold text-gray-900">Reprendre une commande (Aujourd'hui)</h3>
+                    </div>
+                    <button type="button" @click="showRecentOrdersModal = false" class="text-gray-400 hover:text-gray-600">
+                        <X class="h-5 w-5" />
+                    </button>
+                </div>
+
+                <div v-if="loadingRecentOrders" class="py-8 text-center text-xs text-gray-500">
+                    Chargement...
+                </div>
+                <div v-else-if="recentOrders.length === 0" class="py-8 text-center text-xs text-gray-500">
+                    Aucune commande trouvée aujourd'hui
+                </div>
+                <div v-else class="max-h-80 space-y-2.5 overflow-y-auto">
+                    <div
+                        v-for="ord in recentOrders"
+                        :key="ord.id"
+                        class="rounded-xl border border-gray-100 bg-gray-50 p-3"
+                    >
+                        <div class="mb-1 flex items-center justify-between">
+                            <span class="text-xs font-bold text-gray-900">Commande #{{ ord.id }}</span>
+                            <span class="text-xs font-extrabold text-green-600">{{ formatPrice(ord.total) }}</span>
+                        </div>
+                        <p class="mb-2 truncate text-[11px] text-gray-500">
+                            {{ (ord.order_items || ord.orderItems || []).map((i: any) => `${i.quantity}x ${i.product?.name}`).join(', ') }}
+                        </p>
+                        <button
+                            type="button"
+                            @click="reopenCompletedOrder(ord)"
+                            class="w-full rounded-lg bg-blue-600 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                        >
+                            Modifier & Ajouter des produits
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6-Digit PIN Modal (Open Caisse / Save Order) -->
+        <div v-if="showCaissePinModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="closeCaissePinModal"></div>
+            <div class="relative z-10 w-full max-w-xs rounded-3xl bg-white p-5 shadow-2xl">
+                <div class="mb-4 flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                            <Lock class="h-4 w-4" />
+                        </div>
+                        <h3 class="text-base font-bold text-gray-900">
+                            {{
+                                pinAction === 'save_order'
+                                    ? 'Code PIN Database'
+                                    : pinAction === 'reset_counter'
+                                      ? 'Fin de Service (PIN)'
+                                      : pinAction === 'recent_orders'
+                                        ? 'Reprendre Commande (PIN)'
+                                        : 'Code PIN Caisse'
+                            }}
+                        </h3>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeCaissePinModal"
+                        class="flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <!-- 6-Digit PIN Dots Display -->
+                <div class="mb-3 flex justify-center space-x-2 py-2">
+                    <div
+                        v-for="i in 6"
+                        :key="i"
+                        :class="[
+                            'flex h-10 w-9 items-center justify-center rounded-xl border-2 text-lg font-bold transition-all',
+                            caissePinInput.length >= i
+                                ? 'border-amber-500 bg-amber-50 text-amber-700'
+                                : 'border-gray-200 bg-gray-50 text-gray-300',
+                        ]"
+                    >
+                        {{ caissePinInput.length >= i ? '•' : '' }}
+                    </div>
+                </div>
+
+                <p v-if="caissePinError" class="mb-3 text-center text-xs font-semibold text-red-500">
+                    {{ caissePinError }}
+                </p>
+
+                <!-- PIN Keypad -->
+                <div class="grid grid-cols-3 gap-2">
+                    <button
+                        v-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9']"
+                        :key="key"
+                        type="button"
+                        @click="pressCaissePinKey(key)"
+                        class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-lg font-bold text-gray-900 transition-all hover:bg-gray-50 active:scale-95"
+                    >
+                        {{ key }}
+                    </button>
+                    <button
+                        type="button"
+                        @click="caissePinInput = ''; caissePinError = ''"
+                        class="flex h-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-xs font-bold text-red-600 transition-all hover:bg-red-100 active:scale-95"
+                    >
+                        Clear
+                    </button>
+                    <button
+                        type="button"
+                        @click="pressCaissePinKey('0')"
+                        class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-lg font-bold text-gray-900 transition-all hover:bg-gray-50 active:scale-95"
+                    >
+                        0
+                    </button>
+                    <button
+                        type="button"
+                        @click="caissePinInput = caissePinInput.slice(0, -1)"
+                        class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-gray-100 text-gray-700 transition-all hover:bg-gray-200 active:scale-95"
+                    >
+                        <Delete class="h-5 w-5" />
+                    </button>
                 </div>
             </div>
         </div>
@@ -1050,31 +1264,34 @@ import PosLayout from '@/layouts/PosLayout.vue';
 import axios from 'axios';
 import {
     AlertCircle,
-    Banknote,
     Calculator,
     Check,
     CheckCircle2,
-    ChevronLeft,
-    ChevronRight,
+    Clock,
     Database,
     Delete,
+    History,
     Image,
     LayoutGrid,
     List,
-    LoaderCircle,
+    Lock,
     Maximize2,
     Minimize2,
     Minus,
+    PauseCircle,
+    Phone,
     Plus,
     Printer,
+    RotateCcw,
     Search,
+    ShoppingBag,
     ShoppingCart,
     Tag,
     Trash2,
     UtensilsCrossed,
     X,
 } from 'lucide-vue-next';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 
 axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 axios.defaults.withCredentials = true;
@@ -1092,6 +1309,7 @@ interface Product {
     affichage_name?: string;
     price: number;
     image_url?: string;
+    category_id?: number;
     category?: Category;
 }
 
@@ -1101,12 +1319,14 @@ interface CartItem {
 }
 
 interface OrderDetails {
-    id: number;
+    id: number | string;
+    daily_number?: number;
     total: number;
     mnt_recu: number;
     mnt_rendu: number;
     discount: number;
     discount_type?: string;
+    created_at?: string;
     orderItems: {
         id: number;
         product: Product;
@@ -1124,7 +1344,10 @@ const customDiscount = ref(false);
 
 const props = defineProps<{
     categories: Category[];
+    dailyOrderNumber?: number;
 }>();
+
+const currentDailySeq = ref<number>(props.dailyOrderNumber ?? 0);
 
 const selectedCategory = ref<number | null>(null);
 const showAllProducts = ref<boolean>(false);
@@ -1134,12 +1357,15 @@ const categoriesScrollRef = ref<HTMLElement | null>(null);
 const cart = ref<CartItem[]>([]);
 const amountReceived = ref<number>(0);
 const showSuccessModal = ref<boolean>(false);
-const showConfirmModal = ref<boolean>(false);
 const showCartModal = ref<boolean>(false);
 const showNumpadSheet = ref<boolean>(false);
 const numpadInput = ref<string>('');
 const isFullscreen = ref<boolean>(false);
-const openingDrawer = ref<boolean>(false);
+const isPrinting = ref<boolean>(false);
+const showCaissePinModal = ref<boolean>(false);
+const pinAction = ref<'open_drawer' | 'save_order' | 'reset_counter' | 'recent_orders'>('open_drawer');
+const caissePinInput = ref<string>('');
+const caissePinError = ref<string>('');
 const orderDetails = ref<OrderDetails | null>(null);
 const processing = ref<boolean>(false);
 const errorMessage = ref<string>('');
@@ -1147,10 +1373,34 @@ const canziDiscount = ref<boolean>(false);
 const glovoDiscount = ref<boolean>(false);
 const ohayDiscount = ref<boolean>(false);
 const saveOrder = ref<boolean>(true);
+const orderType = ref<'sur_place' | 'emporter'>('sur_place');
+const clientPhone = ref<string>('');
+const clientPhoneInputRef = ref<HTMLInputElement | null>(null);
 
-const scrollCategories = (offset: number) => {
-    categoriesScrollRef.value?.scrollBy({ left: offset, behavior: 'smooth' });
+interface HeldOrder {
+    id: string;
+    label: string;
+    cart: CartItem[];
+    total: number;
+    orderType: 'sur_place' | 'emporter';
+    clientPhone: string;
+}
+
+const HELD_ORDERS_KEY = 'saladay_held_orders';
+const loadHeldOrders = (): HeldOrder[] => {
+    try {
+        const raw = localStorage.getItem(HELD_ORDERS_KEY);
+        return raw ? JSON.parse(raw) : [];
+    } catch {
+        return [];
+    }
 };
+const heldOrders = ref<HeldOrder[]>(loadHeldOrders());
+const showHeldOrdersModal = ref<boolean>(false);
+const showRecentOrdersModal = ref<boolean>(false);
+const loadingRecentOrders = ref<boolean>(false);
+const recentOrders = ref<any[]>([]);
+const editingOrderId = ref<number | null>(null);
 
 const showCategoriesHome = computed(() => selectedCategory.value === null && !searchQuery.value.trim() && !showAllProducts.value);
 
@@ -1262,79 +1512,91 @@ const toggleOhayDiscount = () => {
     }
 };
 
-const toggleSaveOrder = () => {
-    saveOrder.value = !saveOrder.value;
+const selectOrderType = (type: 'sur_place' | 'emporter') => {
+    orderType.value = type;
+    if (type === 'emporter') {
+        nextTick(() => {
+            clientPhoneInputRef.value?.focus();
+        });
+    } else {
+        clientPhone.value = '';
+    }
 };
 
-const printReceipt = async () => {
+const printReceipt = () => {
     if (!orderDetails.value) {
         showError('Order details are not available for printing');
         return;
     }
+    if (isPrinting.value) return;
+    isPrinting.value = true;
+    setTimeout(() => {
+        isPrinting.value = false;
+    }, 600);
 
-    try {
-        let response;
+    const discountPlatform = canziDiscount.value
+        ? 'Canzi'
+        : glovoDiscount.value
+          ? 'Glovo'
+          : ohayDiscount.value
+            ? 'Ohay'
+            : null;
 
-        if (orderDetails.value.id.toString().startsWith('TEMP_')) {
-            response = await axios.post('/customer-order/temporary-receipt', {
-                order_data: {
-                    items: orderDetails.value.orderItems.map((item) => ({
-                        product: item.product,
-                        quantity: item.quantity,
-                        price: item.price,
-                        subtotal: item.subtotal,
-                    })),
-                    total: orderDetails.value.total,
-                    discount: orderDetails.value.discount,
-                    mnt_recu: orderDetails.value.mnt_recu,
-                    mnt_rendu: orderDetails.value.mnt_rendu,
-                },
-            });
-        } else {
-            response = await axios.get(`/customer-order/receipt/${orderDetails.value.id}`);
-        }
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const formattedDate = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 
-        if (response.data.success) {
-            const receipt = response.data.receipt;
-            const discountPlatform = canziDiscount.value
-                ? 'Canzi'
-                : glovoDiscount.value
-                  ? 'Glovo'
-                  : ohayDiscount.value
-                    ? 'Ohay'
-                    : null;
-
-            const formattedDate = `${new Date(receipt.date).toLocaleDateString('fr-FR', { timeZone: 'Africa/Casablanca' })} ${new Date(receipt.date).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca' })}`;
-
-            const printResponse = await axios.post('/customer-order/direct-print', {
-                items: receipt.items,
-                subtotal: receipt.subtotal,
-                discount: receipt.discount,
-                total: receipt.total,
-                amount_received: receipt.amount_received,
-                change: receipt.change,
-                date: formattedDate,
-                discount_platform: discountPlatform,
-            });
-
+    axios
+        .post('/customer-order/direct-print', {
+            items: orderDetails.value.orderItems.map((item) => ({
+                name: item.product.affichage_name || item.product.name,
+                quantity: item.quantity,
+                price: Number(item.price),
+            })),
+            subtotal: Number(orderDetails.value.total) + Number(orderDetails.value.discount ?? 0),
+            discount: Number(orderDetails.value.discount ?? 0),
+            total: Number(orderDetails.value.total),
+            amount_received: Number(orderDetails.value.mnt_recu),
+            change: Number(orderDetails.value.mnt_rendu),
+            date: formattedDate,
+            discount_platform: discountPlatform,
+            client_phone: orderType.value === 'emporter' && clientPhone.value.trim() ? clientPhone.value.trim() : null,
+            order_id: orderDetails.value.daily_number ?? currentDailySeq.value,
+            order_type: orderType.value,
+        })
+        .then((printResponse) => {
             if (!printResponse.data.success) {
-                throw new Error(printResponse.data.message || 'Direct print failed');
+                showError(printResponse.data.message || 'Direct print failed');
             }
-        } else {
-            throw new Error('Failed to fetch receipt data');
-        }
-    } catch (error) {
-        console.error('Printing error:', error);
-        showError('Failed to generate receipt. Please try again.');
-    }
+        })
+        .catch((error: any) => {
+            console.error('Printing error:', error);
+            showError(error.response?.data?.message || 'Failed to print receipt');
+        });
 };
+
+const getProductCategoryId = (product: Product): number | undefined => product.category_id ?? product.category?.id;
 
 const addToCart = (product: Product) => {
     const existingItem = cart.value.find((item: CartItem) => item.product.id === product.id);
     if (existingItem) {
         existingItem.quantity++;
     } else {
-        cart.value.push({ product, quantity: 1 });
+        const catId = getProductCategoryId(product);
+        let insertIndex = -1;
+        if (catId !== undefined) {
+            for (let i = cart.value.length - 1; i >= 0; i--) {
+                if (getProductCategoryId(cart.value[i].product) === catId) {
+                    insertIndex = i + 1;
+                    break;
+                }
+            }
+        }
+        if (insertIndex !== -1) {
+            cart.value.splice(insertIndex, 0, { product, quantity: 1 });
+        } else {
+            cart.value.push({ product, quantity: 1 });
+        }
     }
     animateProduct(product.id);
 };
@@ -1368,29 +1630,59 @@ const formatPrice = (price: number | undefined) => {
 };
 
 const submitOrder = async () => {
-    if (!canSubmitOrder.value) return;
+    if (!canSubmitOrder.value || processing.value) return;
+
+    const discount = discountAmount.value;
+    const discountType = activeDiscountType.value;
+    const payload = {
+        items: cart.value.map((item: CartItem) => ({
+            product_id: item.product.id,
+            quantity: item.quantity,
+        })),
+        discount: discount,
+        discount_type: discountType,
+        mnt_recu: amountReceived.value,
+        save_order: saveOrder.value,
+        editing_order_id: editingOrderId.value,
+    };
+
+    // Open the Order Complete / Print modal immediately without waiting for the server
+    currentDailySeq.value += 1;
+    const optimisticSeq = currentDailySeq.value;
+
+    orderDetails.value = {
+        id: `TEMP_${Date.now()}`,
+        daily_number: optimisticSeq,
+        total: total.value,
+        mnt_recu: amountReceived.value,
+        mnt_rendu: Math.max(0, Math.round(change.value * 100) / 100),
+        discount: discount,
+        discount_type: discountType ?? undefined,
+        created_at: new Date().toISOString(),
+        orderItems: cart.value.map((item: CartItem, idx: number) => ({
+            id: idx + 1,
+            product: item.product,
+            quantity: item.quantity,
+            price: item.product.price,
+            subtotal: item.product.price * item.quantity,
+        })),
+    };
+    showSuccessModal.value = true;
 
     try {
         processing.value = true;
-        showConfirmModal.value = false;
-
-        const discount = discountAmount.value;
-        const discountType = activeDiscountType.value;
-
-        const response = await axios.post('/customer-order', {
-            items: cart.value.map((item: CartItem) => ({
-                product_id: item.product.id,
-                quantity: item.quantity,
-            })),
-            discount: discount,
-            discount_type: discountType,
-            mnt_recu: amountReceived.value,
-            save_order: saveOrder.value,
-        });
+        const response = await axios.post('/customer-order', payload);
 
         if (response.data.success) {
-            orderDetails.value = response.data.order;
-            showSuccessModal.value = true;
+            if (typeof response.data.daily_number === 'number') {
+                currentDailySeq.value = response.data.daily_number;
+            }
+            if (showSuccessModal.value) {
+                orderDetails.value = {
+                    ...response.data.order,
+                    daily_number: response.data.daily_number ?? optimisticSeq,
+                };
+            }
         } else {
             throw new Error(response.data.message || 'Order could not be completed');
         }
@@ -1412,6 +1704,9 @@ const closeSuccessModal = () => {
     ohayDiscount.value = false;
     customDiscount.value = false;
     saveOrder.value = true;
+    orderType.value = 'sur_place';
+    clientPhone.value = '';
+    editingOrderId.value = null;
 };
 
 const getProductQuantity = (productId: number) => {
@@ -1420,13 +1715,7 @@ const getProductQuantity = (productId: number) => {
 };
 
 const incrementProductQuantity = (product: Product) => {
-    const existingItem = cart.value.find((item) => item.product.id === product.id);
-    if (existingItem) {
-        existingItem.quantity++;
-    } else {
-        cart.value.push({ product, quantity: 1 });
-    }
-    animateProduct(product.id);
+    addToCart(product);
 };
 
 const decrementProductQuantity = (product: Product) => {
@@ -1446,6 +1735,84 @@ const removeFromCart = (product: Product) => {
 
 const clearCart = () => {
     cart.value = [];
+    editingOrderId.value = null;
+};
+
+const saveHeldOrdersToStorage = () => {
+    localStorage.setItem(HELD_ORDERS_KEY, JSON.stringify(heldOrders.value));
+};
+
+const holdCurrentOrder = () => {
+    if (cart.value.length === 0) return;
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const label = clientPhone.value.trim() ? `${timeStr} • ${clientPhone.value.trim()}` : `Attente ${timeStr}`;
+
+    heldOrders.value.unshift({
+        id: `held_${Date.now()}`,
+        label,
+        cart: JSON.parse(JSON.stringify(cart.value)),
+        total: total.value,
+        orderType: orderType.value,
+        clientPhone: clientPhone.value,
+    });
+    saveHeldOrdersToStorage();
+
+    cart.value = [];
+    amountReceived.value = 0;
+    orderType.value = 'sur_place';
+    clientPhone.value = '';
+    editingOrderId.value = null;
+};
+
+const resumeHeldOrder = (id: string) => {
+    const idx = heldOrders.value.findIndex((h) => h.id === id);
+    if (idx === -1) return;
+    const held = heldOrders.value[idx];
+    cart.value = held.cart;
+    orderType.value = held.orderType;
+    clientPhone.value = held.clientPhone;
+    heldOrders.value.splice(idx, 1);
+    saveHeldOrdersToStorage();
+    showHeldOrdersModal.value = false;
+};
+
+const deleteHeldOrder = (id: string) => {
+    heldOrders.value = heldOrders.value.filter((h) => h.id !== id);
+    saveHeldOrdersToStorage();
+};
+
+const openRecentOrdersModal = async () => {
+    showRecentOrdersModal.value = true;
+    loadingRecentOrders.value = true;
+    try {
+        const res = await axios.get('/customer-order/recent');
+        recentOrders.value = res.data.orders || [];
+    } catch (err) {
+        console.error('Failed to load recent orders:', err);
+        showError('Impossible de charger les commandes récentes');
+    } finally {
+        loadingRecentOrders.value = false;
+    }
+};
+
+const reopenCompletedOrder = (ord: any) => {
+    const items = ord.order_items || ord.orderItems || [];
+    cart.value = items
+        .filter((i: any) => i.product)
+        .map((i: any) => ({
+            product: i.product,
+            quantity: Number(i.quantity),
+        }));
+    editingOrderId.value = ord.id;
+    amountReceived.value = Number(ord.mnt_recu || 0);
+    showRecentOrdersModal.value = false;
+};
+
+const cancelEditingOrder = () => {
+    editingOrderId.value = null;
+    cart.value = [];
+    amountReceived.value = 0;
 };
 
 const syncAmountFromNumpad = () => {
@@ -1520,20 +1887,77 @@ const toggleFullscreen = async () => {
     }
 };
 
-const openCashDrawer = async () => {
-    if (openingDrawer.value) return;
-    try {
-        openingDrawer.value = true;
-        const response = await axios.post('/customer-order/open-drawer');
-        if (!response.data.success) {
-            showError(response.data.message || 'Failed to open cash drawer');
-        }
-    } catch (error: any) {
-        console.error('Open cash drawer error:', error);
-        showError(error.response?.data?.message || 'Failed to open cash drawer');
-    } finally {
-        openingDrawer.value = false;
+const openPinModal = (action: 'open_drawer' | 'save_order' | 'reset_counter' | 'recent_orders') => {
+    pinAction.value = action;
+    caissePinInput.value = '';
+    caissePinError.value = '';
+    showCaissePinModal.value = true;
+};
+
+const closeCaissePinModal = () => {
+    showCaissePinModal.value = false;
+    caissePinInput.value = '';
+    caissePinError.value = '';
+};
+
+const submitCaissePin = (pin: string) => {
+    const endpoint =
+        pinAction.value === 'save_order' || pinAction.value === 'recent_orders'
+            ? '/customer-order/verify-pin'
+            : pinAction.value === 'reset_counter'
+              ? '/customer-order/reset-daily-counter'
+              : '/customer-order/open-drawer';
+
+    axios
+        .post(endpoint, { pin })
+        .then((response) => {
+            if (response.data.success) {
+                const completedAction = pinAction.value;
+                if (completedAction === 'save_order') {
+                    saveOrder.value = !saveOrder.value;
+                } else if (completedAction === 'reset_counter') {
+                    currentDailySeq.value = 0;
+                }
+                closeCaissePinModal();
+                if (completedAction === 'recent_orders') {
+                    openRecentOrdersModal();
+                }
+            } else {
+                caissePinError.value = response.data.message || 'Code PIN incorrect';
+                caissePinInput.value = '';
+            }
+        })
+        .catch((error: any) => {
+            caissePinError.value = error.response?.data?.message || 'Code PIN incorrect';
+            caissePinInput.value = '';
+        });
+};
+
+const pressCaissePinKey = (key: string) => {
+    if (caissePinInput.value.length >= 6) return;
+    caissePinError.value = '';
+    caissePinInput.value += key;
+    if (caissePinInput.value.length === 6) {
+        submitCaissePin(caissePinInput.value);
     }
+};
+
+const handleGlobalKeydown = (event: KeyboardEvent) => {
+    if (showCaissePinModal.value) {
+        if (event.key >= '0' && event.key <= '9') {
+            event.preventDefault();
+            pressCaissePinKey(event.key);
+        } else if (event.key === 'Backspace') {
+            event.preventDefault();
+            caissePinInput.value = caissePinInput.value.slice(0, -1);
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeCaissePinModal();
+        }
+        return;
+    }
+
+    handleNumpadKeydown(event);
 };
 
 const handleFullscreenChange = () => {
@@ -1542,12 +1966,12 @@ const handleFullscreenChange = () => {
 
 onMounted(() => {
     isFullscreen.value = Boolean(document.fullscreenElement);
-    window.addEventListener('keydown', handleNumpadKeydown);
+    window.addEventListener('keydown', handleGlobalKeydown);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
 });
 
 onUnmounted(() => {
-    window.removeEventListener('keydown', handleNumpadKeydown);
+    window.removeEventListener('keydown', handleGlobalKeydown);
     document.removeEventListener('fullscreenchange', handleFullscreenChange);
 });
 </script>

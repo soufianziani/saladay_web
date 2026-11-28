@@ -16,6 +16,12 @@ Route::post('/customer-order/temporary-receipt', [App\Http\Controllers\CustomerO
 Route::post('/customer-order/filtered-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getFilteredReceipt'])->name('customer.order.filtered-receipt');
 Route::post('/customer-order/direct-print', [App\Http\Controllers\CustomerOrderController::class, 'directPrint'])->name('customer.order.direct-print');
 Route::post('/customer-order/open-drawer', [App\Http\Controllers\CustomerOrderController::class, 'openDrawer'])->name('customer.order.open-drawer');
+Route::post('/customer-order/verify-pin', [App\Http\Controllers\CustomerOrderController::class, 'verifyPin'])->name('customer.order.verify-pin');
+Route::post('/customer-order/reset-daily-counter', [App\Http\Controllers\CustomerOrderController::class, 'resetDailyCounter'])->name('customer.order.reset-daily-counter');
+Route::get('/customer-order/recent', [App\Http\Controllers\CustomerOrderController::class, 'recentOrders'])->name('customer.order.recent');
+Route::get('/promos', [App\Http\Controllers\CustomerOrderController::class, 'promosIndex'])->name('promos.index');
+Route::post('/promos', [App\Http\Controllers\CustomerOrderController::class, 'promosStore'])->name('promos.store');
+Route::delete('/promos/{id}', [App\Http\Controllers\CustomerOrderController::class, 'promosDestroy'])->name('promos.destroy');
 Route::delete('/customer-order/{id}', [App\Http\Controllers\CustomerOrderController::class, 'destroy'])
     ->middleware(['auth', 'verified'])
     ->name('customer.order.destroy');
