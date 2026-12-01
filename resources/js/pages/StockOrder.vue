@@ -1,5 +1,6 @@
 <template>
-    <div class="min-h-screen bg-gray-50 text-gray-950 font-sans antialiased selection:bg-gray-900 selection:text-white pb-20 lg:pb-0">
+    <PosLayout>
+    <div class="min-h-full bg-gray-50 text-gray-950 font-sans antialiased selection:bg-gray-900 selection:text-white pb-20 lg:pb-0">
         <!-- Header -->
         <header class="sticky top-0 z-40 w-full backdrop-blur flex-none border-b border-gray-950/5 bg-white/80 shadow-sm">
             <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
@@ -9,14 +10,14 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 8.25v7.5m-16.5-7.5v7.5m16.5-7.5l-8.25-4.5-8.25 4.5m16.5 7.5l-8.25 4.5-8.25-4.5m-16.5-7.5l8.25 4.5 8.25-4.5m-16.5 7.5l8.25 4.5" />
                         </svg>
                     </div>
-                    <h1 class="text-lg font-semibold tracking-tight text-gray-950">Stock Order Management</h1>
+                    <h1 class="text-lg font-semibold tracking-tight text-gray-950">{{ t('stock.title') }}</h1>
                 </div>
                 <div class="flex items-center space-x-3">
                     <Link
                         href="/orders"
                         class="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2"
                     >
-                        History
+                        {{ t('stock.history') }}
                     </Link>
                 </div>
             </div>
@@ -39,7 +40,7 @@
                                     : 'bg-white text-gray-600 hover:bg-gray-50 ring-1 ring-inset ring-gray-200 shadow-sm'
                             ]"
                         >
-                            All Products
+                            {{ t('stock.allProducts') }}
                         </button>
                         <button
                             v-for="category in categories"
@@ -338,13 +339,18 @@
             </div>
         </div>
     </div>
+    </PosLayout>
 </template>
 
 <script setup lang="ts">
+import { useLocale } from '@/composables/useLocale';
+import PosLayout from '@/layouts/PosLayout.vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { AlertCircle, Check, LoaderCircle, Minus, Plus, Printer, X, ShoppingCart, FileText, Image } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+
+const { t } = useLocale();
 
 // Configure axios defaults
 axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
@@ -706,7 +712,7 @@ const printReceipt = async () => {
                 }
             }
         }
-    } catch (error: any) {
+    } catch {
         showError('Could not fetch receipt details for printing');
     }
 };

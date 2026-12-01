@@ -16,14 +16,32 @@ class OrderStockResource extends Resource
     protected static ?string $model = OrderStock::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-truck';
-    protected static ?string $navigationGroup = 'Shop Management';
-    protected static ?string $navigationLabel = 'Stock Orders';
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('pos.filament.shop_group');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('pos.filament.stock_orders');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('pos.filament.stock_order');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('pos.filament.stock_orders');
+    }
 
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
-                Forms\Components\Section::make('Stock Order Items')
+                Forms\Components\Section::make(fn () => __('pos.filament.stock_order_items'))
                     ->schema([
                         Forms\Components\Repeater::make('orderItems')
                             ->relationship()

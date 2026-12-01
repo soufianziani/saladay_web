@@ -37,15 +37,11 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->userMenuItems([
                 \Filament\Navigation\MenuItem::make()
-                    ->label('عربي (Arabic)')
-                    ->icon('heroicon-m-language')
-                    ->url(fn () => route('set-locale', ['locale' => 'ar'])),
-                \Filament\Navigation\MenuItem::make()
-                    ->label('Français')
+                    ->label(fn () => app()->getLocale() === 'fr' ? '✓ Français (FR)' : 'Français (FR)')
                     ->icon('heroicon-m-language')
                     ->url(fn () => route('set-locale', ['locale' => 'fr'])),
                 \Filament\Navigation\MenuItem::make()
-                    ->label('English')
+                    ->label(fn () => app()->getLocale() === 'en' ? '✓ English (EN)' : 'English (EN)')
                     ->icon('heroicon-m-language')
                     ->url(fn () => route('set-locale', ['locale' => 'en'])),
             ])

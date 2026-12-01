@@ -18,13 +18,32 @@ class OrderResource extends Resource
     protected static ?string $model = Order::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-shopping-cart';
-    protected static ?string $navigationGroup = 'Shop Management';
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('pos.filament.shop_group');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('pos.filament.orders');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('pos.filament.order');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('pos.filament.orders');
+    }
 
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
-                Forms\Components\Section::make('Order Items')
+                Forms\Components\Section::make(fn () => __('pos.filament.order_items'))
                     ->schema([
                         Forms\Components\Repeater::make('orderItems')
                             ->relationship()
@@ -182,11 +201,17 @@ class OrderResource extends Resource
             ->actions([
                 Tables\Actions\EditAction::make(),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->bulkActions([]);
+    }
+
+    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
     }
 
     public static function getRelations(): array

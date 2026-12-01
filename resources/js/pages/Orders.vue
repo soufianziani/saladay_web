@@ -1,9 +1,10 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <PosLayout>
+  <div class="min-h-full bg-gray-50">
     <!-- Header -->
     <header class="bg-white shadow-sm">
       <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex justify-between items-center">
-        <h1 class="text-2xl font-semibold text-gray-900">Orders History</h1>
+        <h1 class="text-2xl font-semibold text-gray-900">{{ t('orders.title') }}</h1>
         <Link
           href="/customer-order"
           class="flex items-center px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
@@ -11,7 +12,7 @@
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
           </svg>
-          New Order
+          {{ t('pos.newOrder') }}
         </Link>
       </div>
     </header>
@@ -94,7 +95,6 @@
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                   <button @click="showOrderDetails(order)" class="text-indigo-600 hover:text-indigo-900">Details</button>
                   <button @click="printReceipt(order)" class="text-blue-600 hover:text-blue-900">Receipt</button>
-                  <button @click="deleteOrder(order)" class="text-red-600 hover:text-red-900">Delete</button>
                 </td>
               </tr>
             </tbody>
@@ -188,12 +188,17 @@
       </div>
     </div>
   </div>
+  </PosLayout>
 </template>
 
 <script setup lang="ts">
+import { useLocale } from '@/composables/useLocale'
+import PosLayout from '@/layouts/PosLayout.vue'
 import { ref, computed } from 'vue'
-import { Link, router } from '@inertiajs/vue3'
+import { Link } from '@inertiajs/vue3'
 import axios from 'axios'
+
+const { t } = useLocale()
 
 interface OrderItem {
   id: number
@@ -594,16 +599,6 @@ const printFilteredReceipt = async () => {
     }
   } catch (error) {
     console.error('Failed to print filtered receipt:', error)
-  }
-}
-const deleteOrder = async (order: Order) => {
-  if (!confirm('Are you sure you want to delete this order?')) return
-
-  try {
-    await axios.delete(`/customer-order/${order.id}`)
-    router.reload()
-  } catch (error) {
-    console.error('Failed to delete order:', error)
   }
 }
 </script>

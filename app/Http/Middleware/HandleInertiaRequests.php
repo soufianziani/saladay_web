@@ -46,6 +46,11 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'pos' => [
+                'require_auth' => (bool) config('pos.require_auth', false),
+            ],
+            'locale' => app()->getLocale(),
+            'supportedLocales' => \App\Models\User::SUPPORTED_LOCALES,
             'ziggy' => [
                 ...(new Ziggy)->toArray(),
                 'location' => $request->url(),

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Order extends Model
@@ -15,11 +16,25 @@ class Order extends Model
     public const STATUS_CANCELLED = 'cancel';
 
     protected $fillable = [
+        'user_id',
+        'cash_session_id',
+        'cash_register_id',
         'total',
         'discount',
         'mnt_recu',
         'mnt_rendu',
         'status',
+        'prep_status',
+        'customer_print_status',
+        'kitchen_print_status',
+        'customer_print_count',
+        'kitchen_print_count',
+        'client_request_id',
+        'local_display_time',
+        'daily_number',
+        'cancelled_at',
+        'cancelled_by_user_id',
+        'cancellation_reason',
     ];
 
     protected $casts = [
@@ -27,7 +42,28 @@ class Order extends Model
         'discount' => 'decimal:2',
         'mnt_recu' => 'decimal:2',
         'mnt_rendu' => 'decimal:2',
+        'cancelled_at' => 'datetime',
     ];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function cashSession(): BelongsTo
+    {
+        return $this->belongsTo(CashSession::class, 'cash_session_id');
+    }
+
+    public function cashRegister(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class, 'cash_register_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_user_id');
+    }
 
     public function orderItems(): HasMany
     {

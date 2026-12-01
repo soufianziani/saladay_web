@@ -31,14 +31,15 @@ class LatestOrders extends BaseWidget
                     ->sortable(),
                 Tables\Columns\TextColumn::make('discount')
                     ->money('mad')
+                    ->label(__('pos.filament.discount'))
                     ->sortable(),
                 Tables\Columns\TextColumn::make('mnt_recu')
                     ->money('mad')
-                    ->label('Montant Reçu')
+                    ->label(__('pos.filament.amount_received'))
                     ->sortable(),
                 Tables\Columns\TextColumn::make('mnt_rendu')
                     ->money('mad')
-                    ->label('Montant Rendu')
+                    ->label(__('pos.filament.amount_change'))
                     ->sortable(),
                 Tables\Columns\BadgeColumn::make('status')
                     ->colors([
