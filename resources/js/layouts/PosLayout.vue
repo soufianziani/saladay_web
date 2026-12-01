@@ -24,7 +24,7 @@
                         ]"
                     >
                         <ShoppingCart class="h-4 w-4" />
-                        <span class="mt-1 text-[10px] font-medium">Orders</span>
+                        <span class="mt-1 text-[10px] font-medium">{{ t('nav.orders') }}</span>
                     </Link>
 
                     <Link
@@ -37,7 +37,7 @@
                         ]"
                     >
                         <TicketPercent class="h-4 w-4" />
-                        <span class="mt-1 text-[10px] font-medium">Promos</span>
+                        <span class="mt-1 text-[10px] font-medium">{{ t('nav.promos') }}</span>
                     </Link>
 
                     <button
@@ -51,8 +51,22 @@
                         ]"
                     >
                         <FileText class="h-4 w-4" />
-                        <span class="mt-0.5 text-[10px] leading-tight font-medium">Personal Invoice</span>
+                        <span class="mt-0.5 text-[10px] leading-tight font-medium">{{ t('nav.personalInvoice') }}</span>
                     </button>
+
+                    <Link
+                        v-if="authUser && (authUser.role === 'admin' || authUser.role === 'cashier')"
+                        href="/complimentary-meals"
+                        :class="[
+                            'flex h-13 w-16 flex-col items-center justify-center rounded-xl px-1 text-center transition-colors',
+                            isActive('/complimentary-meals')
+                                ? 'bg-green-600 text-white shadow-sm'
+                                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
+                        ]"
+                    >
+                        <Gift class="h-4 w-4" />
+                        <span class="mt-0.5 text-[10px] leading-tight font-medium">{{ t('complimentary.navLabel') }}</span>
+                    </Link>
 
                     <button
                         type="button"
@@ -65,7 +79,7 @@
                         ]"
                     >
                         <BarChart3 class="h-4 w-4" />
-                        <span class="mt-0.5 text-[10px] leading-tight font-medium">Orders History</span>
+                        <span class="mt-0.5 text-[10px] leading-tight font-medium">{{ t('nav.ordersHistory') }}</span>
                     </button>
 
                     <button
@@ -79,7 +93,7 @@
                         ]"
                     >
                         <Package class="h-4 w-4" />
-                        <span class="mt-1 text-[10px] font-medium">Stock</span>
+                        <span class="mt-1 text-[10px] font-medium">{{ t('nav.stock') }}</span>
                     </button>
 
                     <button
@@ -93,20 +107,43 @@
                         ]"
                     >
                         <Settings class="h-4 w-4" />
-                        <span class="mt-1 text-[10px] font-medium">Settings</span>
+                        <span class="mt-1 text-[10px] font-medium">{{ t('nav.settings') }}</span>
                     </button>
                 </nav>
             </div>
 
-            <!-- Bottom Power / Home -->
-            <button
-                type="button"
-                @click="navigateProtected('/')"
-                class="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600 transition-colors hover:bg-green-100"
-                title="Home"
-            >
-                <Power class="h-4 w-4" />
-            </button>
+            <!-- Bottom Employee Status & Power / Home -->
+            <div class="flex flex-col items-center space-y-2">
+                <LocaleSwitcher compact />
+
+                <div
+                    v-if="authUser"
+                    class="flex w-16 flex-col items-center rounded-xl border border-gray-100 bg-gray-50 px-1 py-1.5 text-center"
+                    :title="`${authUser.name} (${authUser.role})`"
+                >
+                    <span class="w-full truncate text-[10px] font-bold text-gray-800">{{ authUser.name }}</span>
+                    <span class="text-[9px] font-semibold text-green-600 uppercase">{{ authUser.role }}</span>
+                    <button
+                        type="button"
+                        @click="logoutPos"
+                        class="mt-1 flex items-center justify-center rounded-md bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-600 hover:bg-red-100"
+                        :title="t('common.logout')"
+                    >
+                        <LogOut class="mr-0.5 h-2.5 w-2.5" />
+                        {{ t('common.logout') }}
+                    </button>
+                </div>
+
+                <button
+                    type="button"
+                    @click="navigateProtected('/')"
+                    class="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600 transition-colors hover:bg-green-100"
+                    :title="t('pos.home')"
+                    :aria-label="t('pos.home')"
+                >
+                    <Power class="h-4 w-4" />
+                </button>
+            </div>
         </aside>
 
         <!-- Main Content Area -->
@@ -191,10 +228,14 @@
 </template>
 
 <script setup lang="ts">
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue';
+import { useLocale } from '@/composables/useLocale';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { BarChart3, Delete, FileText, Lock, Package, Power, Settings, ShoppingCart, TicketPercent, X } from 'lucide-vue-next';
-import { onMounted, onUnmounted, ref } from 'vue';
+import { BarChart3, Delete, FileText, Gift, Lock, LogOut, Package, Power, Settings, ShoppingCart, TicketPercent, X } from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+
+const { t } = useLocale();
 
 withDefaults(
     defineProps<{
@@ -206,6 +247,7 @@ withDefaults(
 );
 
 const page = usePage();
+const authUser = computed(() => (page.props.auth as any)?.user ?? null);
 const showNavPinModal = ref(false);
 const pendingUrl = ref('');
 const navPinInput = ref('');
@@ -232,6 +274,14 @@ const closeNavPinModal = () => {
     pendingUrl.value = '';
     navPinInput.value = '';
     navPinError.value = '';
+};
+
+const logoutPos = async () => {
+    try {
+        await axios.post('/pos/logout');
+    } finally {
+        router.visit('/customer-order');
+    }
 };
 
 const verifyAndNavigate = (pin: string) => {

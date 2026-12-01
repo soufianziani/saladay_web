@@ -2,14 +2,31 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CashSession;
 use App\Models\Category;
+use App\Models\Ingredient;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\User;
+use App\Services\AuditLogService;
+use App\Services\OrderPrintService;
+use App\Services\PinService;
+use App\Services\RecipeCustomizationService;
+use App\Services\StockService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class CustomerOrderController extends Controller
 {
+    public function __construct(
+        private PinService $pinService,
+        private AuditLogService $audit,
+        private RecipeCustomizationService $recipes,
+        private StockService $stock,
+        private OrderPrintService $printer,
+    ) {}
     public function index(Request $request)
     {
         if ($request->wantsJson()) {
@@ -25,7 +42,7 @@ class CustomerOrderController extends Controller
         $categories = Category::where('available', true)
             ->with(['products' => function($query) {
                 $query->where('available', true)
-                      ->with('category');
+                      ->with(['category', 'recipes.ingredient']);
             }])
             ->get();
 
@@ -89,9 +106,22 @@ class CustomerOrderController extends Controller
                 return $cat;
             });
 
+        $supplements = Product::where('available', true)
+            ->whereHas('category', fn ($q) => $q->where('name', 'Suppléments'))
+            ->whereIn('name', ['Cheddar', 'Jalapeños', 'Frites', 'Cornichons', 'Sauce', 'Oignons Crispy'])
+            ->orderBy('id')
+            ->get(['id', 'name', 'affichage_name', 'price']);
+
         return Inertia::render('CustomerOrder', [
             'categories' => $categories,
+            'sauces' => Ingredient::where('is_sauce', true)->orderBy('id')->get(['id', 'name', 'slug']),
+            'supplements' => $supplements,
             'dailyOrderNumber' => $this->getDailyCounter()['seq'],
+            'posEmployees' => User::query()
+                ->where('is_active', true)
+                ->whereNotNull('pin_hash')
+                ->orderBy('name')
+                ->get(['id', 'name', 'role']),
         ]);
     }
 
@@ -144,14 +174,24 @@ class CustomerOrderController extends Controller
                         throw new \Exception("المنتج {$product->name} غير متاح حاليًا");
                     }
 
-                    $subtotal = $product->price * $item['quantity'];
+                    $resolved = $this->recipes->resolve(
+                        $product,
+                        (int) $item['quantity'],
+                        is_array($item['customizations'] ?? null) ? $item['customizations'] : []
+                    );
+
+                    $subtotal = round($resolved['unit_price'] * (int) $item['quantity'], 2);
                     $total += $subtotal;
 
                     $items[] = [
                         'product' => $product,
-                        'quantity' => $item['quantity'],
-                        'price' => $product->price,
-                        'subtotal' => $subtotal
+                        'quantity' => (int) $item['quantity'],
+                        'unit_price' => $resolved['unit_price'],
+                        'extra_price' => $resolved['extra_price'],
+                        'price' => $resolved['unit_price'],
+                        'subtotal' => $subtotal,
+                        'customizations_json' => $resolved['customizations_json'],
+                        'customization_summary' => $resolved['customization_summary'],
                     ];
                 }
 
@@ -171,43 +211,91 @@ class CustomerOrderController extends Controller
                     );
                 }
 
-                $saveOrder = $request->input('save_order', true);
-                
+                $saveOrder = (bool) $request->input('save_order', true);
+                $clientRequestId = $request->input('client_request_id');
+
+                if (! $saveOrder && $request->user() && ! $request->user()->isAdmin()) {
+                    $this->audit->log('order.test_mode_denied', $request->user(), null, null, null, [], $request);
+
+                    return response()->json([
+                        'success' => false,
+                        'message' => __('pos.errors.test_mode_owner_only'),
+                    ], 403);
+                }
+
+                if ($saveOrder && $clientRequestId) {
+                    $existingOrder = Order::with('orderItems.product')
+                        ->where('client_request_id', $clientRequestId)
+                        ->first();
+                    if ($existingOrder) {
+                        return response()->json([
+                            'success' => true,
+                            'order' => $existingOrder,
+                            'daily_number' => $this->getDailyCounter()['seq'],
+                            'deduplicated' => true,
+                            'message' => 'Commande déjà enregistrée',
+                            'saved_to_database' => true,
+                        ], 200);
+                    }
+                }
+
                 if ($saveOrder) {
                     $editingOrderId = $request->input('editing_order_id');
-                    $order = $editingOrderId ? Order::find($editingOrderId) : null;
+                    $activeSession = $request->user()
+                        ? CashSession::where('user_id', $request->user()->id)->where('status', CashSession::STATUS_OPEN)->first()
+                        : null;
 
-                    if ($order) {
-                        $order->update([
-                            'total' => $finalTotal,
-                            'discount' => $discount,
-                            'mnt_recu' => $mnt_recu,
-                            'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
-                        ]);
-                        $order->orderItems()->delete();
-                    } else {
-                        $order = Order::create([
-                            'total' => $total,
-                            'discount' => $discount,
-                            'mnt_recu' => $mnt_recu,
-                            'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
-                            'status' => 'complete',
-                            'created_at' => now(),
-                            'updated_at' => now()
-                        ]);
-                    }
+                    $orderData = DB::transaction(function () use ($editingOrderId, $finalTotal, $total, $discount, $mnt_recu, $items, $clientRequestId, $request, $activeSession) {
+                        $order = $editingOrderId ? Order::lockForUpdate()->find($editingOrderId) : null;
 
-                    foreach ($items as $item) {
-                        $order->orderItems()->create([
-                            'product_id' => $item['product']->id,
-                            'quantity' => $item['quantity'],
-                            'price' => $item['price'],
-                            'subtotal' => $item['subtotal']
-                        ]);
-                    }
-                    
-                    $orderData = $order->load('orderItems.product');
+                        if ($order) {
+                            $order->update([
+                                'total' => $finalTotal,
+                                'discount' => $discount,
+                                'mnt_recu' => $mnt_recu,
+                                'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                            ]);
+                            $order->orderItems()->delete();
+                        } else {
+                            $order = Order::create([
+                                'user_id' => $request->user()?->id,
+                                'cash_session_id' => $activeSession?->id,
+                                'total' => $total,
+                                'discount' => $discount,
+                                'mnt_recu' => $mnt_recu,
+                                'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                                'status' => 'complete',
+                                'prep_status' => 'pending_prep',
+                                'client_request_id' => $clientRequestId,
+                                'created_at' => now('Africa/Casablanca'),
+                                'updated_at' => now('Africa/Casablanca'),
+                            ]);
+                        }
+
+                        foreach ($items as $item) {
+                            $order->orderItems()->create([
+                                'product_id' => $item['product']->id,
+                                'quantity' => $item['quantity'],
+                                'unit_price' => $item['unit_price'],
+                                'extra_price' => $item['extra_price'],
+                                'price' => $item['price'],
+                                'subtotal' => $item['subtotal'],
+                                'customizations_json' => $item['customizations_json'],
+                                'customization_summary' => $item['customization_summary'],
+                            ]);
+                        }
+
+                        $this->stock->deductForOrder($order, $request->user());
+
+                        return $order->load('orderItems.product');
+                    });
+
+                    $printResult = $this->printer->printOrderDual($orderData, $request->user());
                 } else {
+                    $this->audit->log('order.test_mode_used', $request->user(), null, null, null, [
+                        'total' => $finalTotal,
+                        'items_count' => count($items),
+                    ], $request);
                     // Create temporary order object for receipt generation (not saved to database)
                     $orderData = (object) [
                         'id' => 'TEMP_' . time(), // Temporary ID for receipt
@@ -236,10 +324,17 @@ class CustomerOrderController extends Controller
                     'success' => true,
                     'order' => $orderData,
                     'daily_number' => $dailyNumber,
+                    'print_result' => $printResult ?? null,
                     'message' => $saveOrder ? 'تم إنشاء الطلب بنجاح' : 'تم إنشاء الإيصال بنجاح (غير محفوظ في قاعدة البيانات)',
                     'saved_to_database' => $saveOrder
                 ], 201);
 
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'errors' => $e->errors(),
+                ], 422);
             } catch (\Exception $e) {
                 return response()->json([
                     'success' => false,
@@ -525,37 +620,57 @@ class CustomerOrderController extends Controller
 
     public function resetDailyCounter(Request $request)
     {
-        $expectedPin = (string) env('CAISSE_PIN', '171197');
-        $providedPin = (string) $request->input('pin', '');
+        $actor = $request->user();
+        $requireOwner = $actor !== null;
+        $check = $this->pinService->verifyCaissePin(
+            (string) $request->input('pin', ''),
+            $actor,
+            'pos.reset_daily_counter',
+            $request,
+            $requireOwner
+        );
 
-        if ($providedPin !== $expectedPin) {
+        if (! $check['ok']) {
             return response()->json([
                 'success' => false,
-                'message' => 'Code PIN incorrect',
-            ], 403);
+                'message' => $check['message'],
+            ], $check['status']);
         }
 
         $counter = ['date' => now()->toDateString(), 'seq' => 0];
         file_put_contents(storage_path('app/daily_order_counter.json'), json_encode($counter));
+        ComplimentaryMealController::bumpShiftEpoch();
+        $this->audit->log('pos.reset_daily_counter', $actor, $actor, null, null, [], $request);
 
         return response()->json([
             'success' => true,
             'daily_number' => 0,
-            'message' => 'Compteur journalier réinitialisé',
+            'message' => __('pos.messages.daily_counter_reset'),
         ]);
     }
 
     public function verifyPin(Request $request)
     {
-        $expectedPin = (string) env('CAISSE_PIN', '171197');
-        $providedPin = (string) $request->input('pin', '');
+        $actor = $request->user();
+        $action = (string) $request->input('action', 'general');
+        $requireOwner = $actor !== null && $action === 'save_order';
 
-        if ($providedPin !== $expectedPin) {
+        $check = $this->pinService->verifyCaissePin(
+            (string) $request->input('pin', ''),
+            $actor,
+            'pos.verify_pin.' . $action,
+            $request,
+            $requireOwner
+        );
+
+        if (! $check['ok']) {
             return response()->json([
                 'success' => false,
-                'message' => 'Code PIN incorrect',
-            ], 403);
+                'message' => $check['message'],
+            ], $check['status']);
         }
+
+        $this->audit->log('pos.verify_pin.' . $action, $actor, $actor, null, null, [], $request);
 
         return response()->json([
             'success' => true,
@@ -564,15 +679,23 @@ class CustomerOrderController extends Controller
 
     public function openDrawer(Request $request)
     {
-        $expectedPin = (string) env('CAISSE_PIN', '171197');
-        $providedPin = (string) $request->input('pin', '');
+        $actor = $request->user();
+        $check = $this->pinService->verifyCaissePin(
+            (string) $request->input('pin', ''),
+            $actor,
+            'pos.open_drawer',
+            $request,
+            false
+        );
 
-        if ($providedPin !== $expectedPin) {
+        if (! $check['ok']) {
             return response()->json([
                 'success' => false,
-                'message' => 'Code PIN incorrect',
-            ], 403);
+                'message' => $check['message'],
+            ], $check['status']);
         }
+
+        $this->audit->log('pos.open_drawer', $actor, $actor, null, null, [], $request);
 
         $exePath = storage_path('app/scripts/open_drawer.exe');
 
@@ -609,14 +732,142 @@ class CustomerOrderController extends Controller
         ]);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
+        $this->audit->log('order.physical_delete_blocked', $request->user(), null, 'Order', $id, [], $request);
+
+        return response()->json([
+            'success' => false,
+            'message' => __('pos.errors.physical_delete_blocked'),
+        ], 403);
+    }
+
+    /**
+     * Transitional cancellation endpoint (disabled by default until Phase 3 refund & cash session rules).
+     */
+    public function cancelOrder(Request $request, $id)
+    {
+        if (! config('pos.allow_transitional_cancel', false)) {
+            return response()->json([
+                'success' => false,
+                'message' => __('pos.errors.transitional_cancel_disabled'),
+            ], 501);
+        }
+
+        $validated = $request->validate([
+            'pin' => 'required|string',
+            'reason' => 'required|string|min:3|max:255',
+        ]);
+
+        $actor = $request->user();
+        $check = $this->pinService->verifyCaissePin($validated['pin'], $actor, 'order.cancel', $request, true);
+        if (! $check['ok']) {
+            return response()->json([
+                'success' => false,
+                'message' => $check['message'],
+            ], $check['status']);
+        }
+
         $order = Order::findOrFail($id);
-        $order->delete();
+        if ($order->status === Order::STATUS_CANCELLED) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cette commande est déjà annulée.',
+            ], 409);
+        }
+
+        $order->update([
+            'status' => Order::STATUS_CANCELLED,
+            'cancelled_at' => now('Africa/Casablanca'),
+            'cancelled_by_user_id' => $actor->id,
+            'cancellation_reason' => $validated['reason'],
+        ]);
+
+        $reversed = $this->stock->reverseForReference('Order', $order->id, $order->prep_status ?? 'pending_prep', $actor);
+
+        $this->audit->log('order.cancelled', $actor, $actor, 'Order', $order->id, [
+            'reason' => $validated['reason'],
+            'total' => $order->total,
+            'stock_reversed' => $reversed,
+        ], $request);
 
         return response()->json([
             'success' => true,
-            'message' => 'Order deleted successfully'
+            'order' => $order,
+            'stock_reversed' => $reversed,
+        ]);
+    }
+
+    /**
+     * Role-enforced reprint for Customer (DUPLICATA) and Kitchen tickets.
+     */
+    public function reprint(Request $request, int $id)
+    {
+        $actor = $request->user();
+        if (! $actor || ! $actor->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => __('pos.errors.unauthenticated'),
+            ], 401);
+        }
+
+        $validated = $request->validate([
+            'ticket_type' => 'required|in:customer,kitchen',
+        ]);
+
+        $order = Order::with(['orderItems.product', 'cashSession'])->findOrFail($id);
+        $ticketType = $validated['ticket_type'];
+
+        if (! $actor->isAdmin()) {
+            // Cashier rules (Section 12): NEVER reprint kitchen; customer ONLY from own OPEN shift
+            if ($ticketType === 'kitchen') {
+                $this->audit->log('order.reprint_denied', $actor, null, 'Order', $order->id, [
+                    'ticket_type' => 'kitchen',
+                    'reason' => 'cashier_forbidden_kitchen_reprint',
+                ], $request);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => __('pos.errors.owner_required'),
+                ], 403);
+            }
+
+            if (
+                ! $order->cash_session_id
+                || ! $order->cashSession
+                || $order->cashSession->user_id !== $actor->id
+                || ! $order->cashSession->isOpen()
+            ) {
+                $this->audit->log('order.reprint_denied', $actor, null, 'Order', $order->id, [
+                    'ticket_type' => 'customer',
+                    'reason' => 'closed_or_foreign_shift',
+                ], $request);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => __('pos.errors.forbidden'),
+                ], 403);
+            }
+        }
+
+        $status = $ticketType === 'customer'
+            ? $this->printer->dispatchCustomerTicket($order, true, $actor)
+            : $this->printer->dispatchKitchenTicket($order, true, $actor);
+
+        $this->audit->log('order.reprinted', $actor, $actor->isAdmin() ? $actor : null, 'Order', $order->id, [
+            'ticket_type' => $ticketType,
+            'is_duplicate' => true,
+            'status' => $status,
+        ], $request, $order->cash_session_id);
+
+        return response()->json([
+            'success' => true,
+            'ticket_type' => $ticketType,
+            'is_duplicate' => true,
+            'status' => $status,
+            'payload' => $ticketType === 'customer'
+                ? $this->printer->formatCustomerPayload($order, true)
+                : $this->printer->formatKitchenText($order, true),
         ]);
     }
 }

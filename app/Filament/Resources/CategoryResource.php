@@ -18,7 +18,26 @@ class CategoryResource extends Resource
     protected static ?string $model = Category::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-tag';
-    protected static ?string $navigationGroup = 'Shop Management';
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('pos.filament.shop_group');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('pos.filament.categories');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('pos.filament.category');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('pos.filament.categories');
+    }
 
     public static function form(Form $form): Form
     {

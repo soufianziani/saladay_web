@@ -14,11 +14,18 @@ class OrderItem extends Model
         'order_id',
         'product_id',
         'quantity',
+        'unit_price',
+        'extra_price',
         'price',
+        'customizations_json',
+        'customization_summary',
     ];
 
     protected $casts = [
+        'unit_price' => 'decimal:2',
+        'extra_price' => 'decimal:2',
         'price' => 'decimal:2',
+        'customizations_json' => 'array',
     ];
 
     public function order(): BelongsTo

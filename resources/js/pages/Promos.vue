@@ -8,8 +8,8 @@
                         <TicketPercent class="h-5 w-5" />
                     </div>
                     <div>
-                        <h1 class="text-lg font-extrabold text-gray-900">Promos & Packs</h1>
-                        <p class="text-xs text-gray-500">Ajouter et encaisser vos offres promotionnelles</p>
+                        <h1 class="text-lg font-extrabold text-gray-900">{{ t('promos.title') }}</h1>
+                        <p class="text-xs text-gray-500">{{ t('promos.subtitle') }}</p>
                     </div>
                 </div>
                 <button
@@ -18,15 +18,15 @@
                     class="inline-flex items-center justify-center rounded-xl bg-green-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-green-700"
                 >
                     <Plus class="mr-1.5 h-4 w-4" />
-                    Nouvelle Promo
+                    {{ t('promos.addPromo') }}
                 </button>
             </div>
 
             <!-- Promos Grid -->
             <div v-if="promosList.length === 0" class="rounded-2xl border border-gray-100 bg-white py-16 text-center shadow-xs">
                 <TicketPercent class="mx-auto mb-3 h-12 w-12 text-gray-300" />
-                <p class="text-sm font-semibold text-gray-600">Aucune promo enregistrée</p>
-                <p class="mt-1 text-xs text-gray-400">Cliquez sur « Nouvelle Promo » pour créer une offre</p>
+                <p class="text-sm font-semibold text-gray-600">{{ t('promos.empty') }}</p>
+                <p class="mt-1 text-xs text-gray-400">{{ t('promos.emptyHint') }}</p>
             </div>
 
             <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -52,13 +52,13 @@
                             class="flex flex-1 items-center justify-center rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700"
                         >
                             <Printer class="mr-1.5 h-3.5 w-3.5" />
-                            Imprimer Ticket
+                            {{ t('promos.printTicket') }}
                         </button>
                         <button
                             type="button"
                             @click="deletePromo(promo.id)"
                             class="flex h-8 w-8 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100"
-                            title="Supprimer"
+                            :title="t('common.delete')"
                         >
                             <Trash2 class="h-4 w-4" />
                         </button>
@@ -72,7 +72,7 @@
             <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="showAddModal = false"></div>
             <div class="relative z-10 w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <div class="mb-4 flex items-center justify-between">
-                    <h3 class="text-lg font-bold text-gray-900">Nouvelle Promo</h3>
+                    <h3 class="text-lg font-bold text-gray-900">{{ t('promos.addPromo') }}</h3>
                     <button type="button" @click="showAddModal = false" class="text-gray-400 hover:text-gray-600">
                         <X class="h-5 w-5" />
                     </button>
@@ -80,17 +80,17 @@
 
                 <form @submit.prevent="createPromo" class="space-y-4">
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-gray-700">Nom de la promo</label>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700">{{ t('promos.name') }}</label>
                         <input
                             v-model="form.name"
                             type="text"
                             required
-                            placeholder="ex: Promo Trio Taco + Jus"
+                            :placeholder="t('promos.namePlaceholder')"
                             class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-green-500 focus:ring-2 focus:ring-green-500/20 focus:outline-none"
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-gray-700">Prix (MAD)</label>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700">{{ t('promos.priceLabel') }}</label>
                         <input
                             v-model="form.price"
                             type="number"
@@ -102,11 +102,11 @@
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-gray-700">Détails / Contenu (optionnel)</label>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700">{{ t('promos.descriptionLabel') }}</label>
                         <textarea
                             v-model="form.description"
                             rows="2"
-                            placeholder="ex: 2 Tacos Poulet + 2 Jus..."
+                            :placeholder="t('promos.descriptionPlaceholder')"
                             class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-green-500 focus:ring-2 focus:ring-green-500/20 focus:outline-none"
                         ></textarea>
                     </div>
@@ -116,14 +116,14 @@
                             type="submit"
                             class="flex-1 rounded-xl bg-green-600 py-2.5 text-sm font-bold text-white hover:bg-green-700"
                         >
-                            Enregistrer
+                            {{ t('common.save') }}
                         </button>
                         <button
                             type="button"
                             @click="showAddModal = false"
                             class="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                         >
-                            Annuler
+                            {{ t('common.cancel') }}
                         </button>
                     </div>
                 </form>
@@ -133,10 +133,13 @@
 </template>
 
 <script setup lang="ts">
+import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
 import axios from 'axios';
 import { Plus, Printer, TicketPercent, Trash2, X } from 'lucide-vue-next';
 import { ref } from 'vue';
+
+const { t } = useLocale();
 
 interface Promo {
     id: string;

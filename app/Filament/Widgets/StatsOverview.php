@@ -39,20 +39,24 @@ class StatsOverview extends BaseWidget
         $cancelledOrders = Order::where('status', 'cancel')->count();
 
         return [
-            Stat::make('Total Sales', number_format($totalSales, 2) . ' MAD')
-                ->description('Revenue from completed orders')
+            Stat::make(__('pos.filament.total_sales'), number_format($totalSales, 2) . ' MAD')
+                ->description(__('pos.filament.total_sales_desc'))
                 ->color('primary'),
-            
-            Stat::make('Total Earnings', number_format($totalEarnings, 2) . ' MAD')
-                ->description(number_format($profitPercentage, 1) . '% profit margin')
+
+            Stat::make(__('pos.filament.total_earnings'), number_format($totalEarnings, 2) . ' MAD')
+                ->description(__('pos.filament.profit_margin', ['pct' => number_format($profitPercentage, 1)]))
                 ->color('success'),
-            
-            Stat::make('Total Products', $totalProducts)
-                ->description('Available products')
+
+            Stat::make(__('pos.filament.total_products'), $totalProducts)
+                ->description(__('pos.filament.available_products'))
                 ->color('info'),
 
-            Stat::make('Orders Status', '')
-                ->description("Pending: $pendingOrders | Completed: $completedOrders | Cancelled: $cancelledOrders")
+            Stat::make(__('pos.filament.orders_status'), '')
+                ->description(
+                    __('pos.statuses.pending') . ": $pendingOrders | " .
+                    __('pos.statuses.complete') . ": $completedOrders | " .
+                    __('pos.statuses.cancel') . ": $cancelledOrders"
+                )
                 ->color('warning'),
         ];
     }

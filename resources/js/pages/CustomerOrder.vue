@@ -12,14 +12,14 @@
                             <div v-if="showCategoriesHome" class="flex min-w-0 flex-1 items-center justify-between px-1">
                                 <div class="flex items-center space-x-2">
                                     <LayoutGrid class="h-4 w-4 text-green-600" />
-                                    <span class="text-sm font-bold text-gray-800">Categories</span>
+                                    <span class="text-sm font-bold text-gray-800">{{ t('pos.categories') }}</span>
                                 </div>
                                 <button
                                     type="button"
                                     @click="viewAllProducts"
                                     class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-green-300 hover:bg-green-50 hover:text-green-700"
                                 >
-                                    View All Products
+                                    {{ t('pos.allProducts') }}
                                 </button>
                             </div>
 
@@ -32,10 +32,11 @@
                                             type="button"
                                             @click="goToCategoriesHome"
                                             class="flex flex-1 flex-col items-center justify-center rounded-xl border border-gray-200 bg-gray-50 px-1 text-gray-700 transition-all hover:border-green-300 hover:bg-green-50 hover:text-green-700"
-                                            title="Back to Categories"
+                                            :title="t('pos.backToCategories')"
+                                            :aria-label="t('pos.backToCategories')"
                                         >
                                             <LayoutGrid class="h-3.5 w-3.5" />
-                                            <span class="mt-0.5 text-[9px] leading-none font-bold">Home</span>
+                                            <span class="mt-0.5 text-[9px] leading-none font-bold">{{ t('pos.home') }}</span>
                                         </button>
 
                                         <button
@@ -48,7 +49,7 @@
                                                     : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300 hover:bg-gray-50',
                                             ]"
                                         >
-                                            <span class="text-[11px] font-bold">All</span>
+                                            <span class="text-[11px] font-bold">{{ t('pos.all') }}</span>
                                         </button>
                                     </div>
 
@@ -81,12 +82,12 @@
 
                             <!-- Search + View Toggle (compact) -->
                             <div class="flex shrink-0 items-center space-x-1.5 xl:border-l xl:border-gray-100 xl:pl-2">
-                                <div class="relative flex-1 xl:w-28">
+                                <div class="relative flex-1 xl:w-36">
                                     <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
                                     <input
                                         v-model="searchQuery"
                                         type="text"
-                                        placeholder="Search..."
+                                        :placeholder="t('pos.searchPlaceholder')"
                                         class="w-full rounded-xl border border-gray-200 bg-gray-50/70 py-1.5 pr-7 pl-8 text-xs text-gray-900 placeholder-gray-400 focus:border-green-500 focus:bg-white focus:ring-2 focus:ring-green-500/20 focus:outline-none"
                                     />
                                     <button
@@ -109,7 +110,8 @@
                                                 ? 'border-green-600 bg-green-600 text-white'
                                                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
                                         ]"
-                                        title="Grid view"
+                                        :title="t('pos.gridView')"
+                                        :aria-label="t('pos.gridView')"
                                     >
                                         <LayoutGrid class="h-3.5 w-3.5" />
                                     </button>
@@ -122,7 +124,8 @@
                                                 ? 'border-green-600 bg-green-600 text-white'
                                                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50',
                                         ]"
-                                        title="List view"
+                                        :title="t('pos.listView')"
+                                        :aria-label="t('pos.listView')"
                                     >
                                         <List class="h-3.5 w-3.5" />
                                     </button>
@@ -139,8 +142,8 @@
                                 <div class="mb-3 flex h-28 w-28 items-center justify-center rounded-3xl border border-gray-100 bg-white p-4 shadow-sm">
                                     <img src="/assets/Saladay.svg" alt="Saladay" class="h-full w-full object-contain" />
                                 </div>
-                                <h1 class="text-xl font-extrabold tracking-tight text-gray-900">Select a Category</h1>
-                                <p class="mt-0.5 text-xs text-gray-500">Choose a category below to browse products</p>
+                                <h1 class="text-xl font-extrabold tracking-tight text-gray-900">{{ t('pos.selectCategory') }}</h1>
+                                <p class="mt-0.5 text-xs text-gray-500">{{ t('pos.selectCategoryHint') }}</p>
                             </div>
 
                             <!-- Centered Categories Grid -->
@@ -166,7 +169,7 @@
                                             {{ category.name }}
                                         </h3>
                                         <p class="mt-0.5 text-[11px] font-medium text-gray-400">
-                                            {{ category.products?.length ?? 0 }} items
+                                            {{ t('pos.itemsCount', { count: category.products?.length ?? 0 }) }}
                                         </p>
                                     </div>
                                 </button>
@@ -348,9 +351,9 @@
                                 <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-600">
                                     <Database class="h-4 w-4" />
                                 </div>
-                                <div class="min-w-0">
-                                    <div class="truncate text-xs font-semibold text-gray-900">Save Order to Database</div>
-                                    <div class="truncate text-[11px] text-gray-500">Save orders or print receipts only</div>
+                                <div class="min-w-0" :title="`${t('pos.saveOrderToggle')} — ${t('pos.saveOrderHint')}`">
+                                    <div class="truncate text-xs font-semibold text-gray-900">{{ t('pos.saveOrderToggle') }}</div>
+                                    <div class="truncate text-[10px] leading-tight text-gray-500">{{ t('pos.saveOrderHint') }}</div>
                                 </div>
                             </div>
                             <div
@@ -363,12 +366,24 @@
                             </div>
                         </div>
 
+                        <!-- Employee Login / Switch Button (discrete) -->
+                        <button
+                            v-if="posEmployeesList.length > 0"
+                            type="button"
+                            @click="openEmployeeLoginModal"
+                            :title="activeUser ? t('auth.connectedTooltip', { name: activeUser.name, role: activeUser.role }) : t('auth.identifyEmployeeTooltip')"
+                            :aria-label="activeUser ? t('auth.connectedTooltip', { name: activeUser.name, role: activeUser.role }) : t('auth.identifyEmployeeTooltip')"
+                            class="flex w-12 shrink-0 items-center justify-center rounded-2xl border border-gray-100 bg-white text-gray-600 shadow-xs transition-colors hover:border-green-200 hover:bg-green-50 hover:text-green-700"
+                        >
+                            <UserCheck class="h-4 w-4" :class="activeUser ? 'text-green-600' : 'text-gray-500'" />
+                        </button>
+
                         <!-- Fin de service / Reset Daily Order Number (PIN protected) -->
                         <button
                             type="button"
                             @click="openPinModal('reset_counter')"
-                            :title="`Fin de service (N° actuel: ${currentDailySeq}) - Cliquer pour réinitialiser à 1`"
-                            aria-label="Fin de service (Reset N°)"
+                            :title="t('pos.resetCounterTooltip', { seq: currentDailySeq })"
+                            :aria-label="t('pos.resetCounterAria')"
                             class="flex w-12 shrink-0 items-center justify-center rounded-2xl border border-gray-100 bg-white text-gray-600 shadow-xs transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                         >
                             <RotateCcw class="h-4 w-4" />
@@ -378,8 +393,8 @@
                         <button
                             type="button"
                             @click="toggleFullscreen"
-                            :title="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'"
-                            :aria-label="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'"
+                            :title="isFullscreen ? t('pos.exitFullscreen') : t('pos.fullscreen')"
+                            :aria-label="isFullscreen ? t('pos.exitFullscreen') : t('pos.fullscreen')"
                             class="flex w-12 shrink-0 items-center justify-center rounded-2xl border border-gray-100 bg-white text-gray-600 shadow-xs transition-colors hover:border-green-200 hover:bg-green-50 hover:text-green-700"
                         >
                             <Minimize2 v-if="isFullscreen" class="h-5 w-5" />
@@ -395,7 +410,7 @@
                                 <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-green-50 text-green-600">
                                     <ShoppingCart class="h-4 w-4" />
                                 </div>
-                                <h2 class="text-sm font-bold text-gray-900">Current Order</h2>
+                                <h2 class="text-sm font-bold text-gray-900">{{ t('nav.orders') }}</h2>
                                 <span
                                     v-if="totalCartItems > 0"
                                     class="rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-bold text-white"
@@ -409,16 +424,16 @@
                                     type="button"
                                     @click="holdCurrentOrder"
                                     class="flex h-7 items-center space-x-1 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[11px] font-semibold text-amber-700 transition-colors hover:bg-amber-100"
-                                    title="Mettre la commande en attente"
+                                    :title="t('pos.holdOrder')"
                                 >
                                     <PauseCircle class="h-3.5 w-3.5" />
-                                    <span>Attente</span>
+                                    <span>{{ t('pos.holdShort') }}</span>
                                 </button>
                                 <button
                                     type="button"
                                     @click="showHeldOrdersModal = true"
                                     class="relative flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
-                                    title="Commandes en attente"
+                                    :title="t('pos.heldOrders')"
                                 >
                                     <Clock class="h-3.5 w-3.5" />
                                     <span
@@ -432,7 +447,7 @@
                                     type="button"
                                     @click="openPinModal('recent_orders')"
                                     class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
-                                    title="Reprendre une commande passée"
+                                    :title="t('pos.recentOrders')"
                                 >
                                     <History class="h-3.5 w-3.5" />
                                 </button>
@@ -441,7 +456,7 @@
                                     type="button"
                                     @click="clearCart"
                                     class="flex h-7 w-7 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50"
-                                    title="Clear cart"
+                                    :title="t('pos.clearCart')"
                                 >
                                     <Trash2 class="h-3.5 w-3.5" />
                                 </button>
@@ -453,9 +468,9 @@
                             v-if="editingOrderId !== null"
                             class="flex shrink-0 items-center justify-between border-b border-blue-100 bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-700"
                         >
-                            <span>Modification Commande #{{ editingOrderId }}</span>
+                            <span>{{ t('pos.editingOrderBanner', { id: editingOrderId }) }}</span>
                             <button type="button" @click="cancelEditingOrder" class="text-[11px] underline hover:text-blue-900">
-                                Annuler
+                                {{ t('common.cancel') }}
                             </button>
                         </div>
 
@@ -473,7 +488,7 @@
                                     ]"
                                 >
                                     <UtensilsCrossed class="mr-1.5 h-3.5 w-3.5" />
-                                    Sur place
+                                    {{ t('pos.orderTypeDineIn') }}
                                 </button>
                                 <button
                                     type="button"
@@ -486,7 +501,7 @@
                                     ]"
                                 >
                                     <ShoppingBag class="mr-1.5 h-3.5 w-3.5" />
-                                    À emporter
+                                    {{ t('pos.orderTypeTakeaway') }}
                                 </button>
                             </div>
 
@@ -497,7 +512,7 @@
                                     ref="clientPhoneInputRef"
                                     v-model="clientPhone"
                                     type="tel"
-                                    placeholder="Téléphone client (ex: 06...)"
+                                    :placeholder="t('pos.clientPhonePlaceholder')"
                                     class="w-full rounded-xl border border-amber-200 bg-white py-1.5 pr-7 pl-8 text-xs font-semibold text-gray-900 placeholder-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
                                 />
                                 <button
@@ -517,8 +532,8 @@
                                 <div class="mb-1.5 flex h-10 w-10 items-center justify-center rounded-full bg-gray-50 text-gray-300">
                                     <ShoppingCart class="h-5 w-5" />
                                 </div>
-                                <p class="text-xs font-medium text-gray-500">Your order is empty</p>
-                                <p class="text-[11px] text-gray-400">Tap products on the left to add</p>
+                                <p class="text-xs font-medium text-gray-500">{{ t('pos.cartEmpty') }}</p>
+                                <p class="text-[11px] text-gray-400">{{ t('pos.cartEmptyHint') }}</p>
                             </div>
 
                             <div v-else class="space-y-2">
@@ -544,9 +559,21 @@
                                                 {{ item.product.name }}
                                             </p>
                                             <p class="text-[11px] text-gray-500">
-                                                {{ formatPrice(item.product.price) }} × {{ item.quantity }}
+                                                {{ formatPrice(Number(item.product.price) + (item.extra_price ?? 0)) }} × {{ item.quantity }}
+                                            </p>
+                                            <p v-if="item.summary" class="truncate text-[10px] font-semibold text-amber-700" :title="item.summary">
+                                                {{ item.summary }}
                                             </p>
                                         </div>
+                                        <button
+                                            v-if="(item.product.recipes?.length ?? 0) > 0"
+                                            type="button"
+                                            @click="openCustomizeItem(item)"
+                                            class="shrink-0 rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-[10px] font-bold text-gray-600 hover:border-green-400 hover:text-green-700"
+                                            title="Personnaliser"
+                                        >
+                                            <SlidersHorizontal class="h-3.5 w-3.5" />
+                                        </button>
                                     </div>
 
                                     <div class="flex shrink-0 items-center space-x-2">
@@ -568,7 +595,7 @@
                                             </button>
                                         </div>
                                         <span class="w-16 text-right text-xs font-extrabold text-gray-900">
-                                            {{ formatPrice(item.product.price * item.quantity) }}
+                                            {{ formatPrice((Number(item.product.price) + (item.extra_price ?? 0)) * item.quantity) }}
                                         </span>
                                     </div>
                                 </div>
@@ -635,15 +662,15 @@
                                         type="button"
                                         @click="toggleCustomDiscount"
                                         :class="[
-                                            'flex flex-col items-center justify-center rounded-xl border px-1.5 py-1.5 transition-all',
+                                            'flex flex-col items-center justify-center rounded-xl border px-1 py-1.5 transition-all',
                                             customDiscount
                                                 ? 'border-green-300 bg-green-50 text-green-700 shadow-xs'
                                                 : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
                                         ]"
                                     >
-                                        <div class="flex items-center space-x-1">
-                                            <Tag class="h-3 w-3" />
-                                            <span class="text-[11px] font-bold">Custom</span>
+                                        <div class="flex max-w-full items-center space-x-0.5">
+                                            <Tag class="h-3 w-3 shrink-0" />
+                                            <span class="truncate text-[10px] leading-tight font-bold">{{ t('pos.customDiscount') }}</span>
                                         </div>
                                         <span class="text-[10px] font-semibold opacity-75">{{ customDiscountPercentage }}%</span>
                                     </button>
@@ -655,7 +682,7 @@
                                     class="mt-1.5 flex items-center justify-between rounded-xl border border-gray-200 bg-white px-2.5 py-1.5"
                                 >
                                     <span class="text-[11px] font-semibold text-gray-600">
-                                        {{ canziDiscount ? 'Canzi' : glovoDiscount ? 'Glovo' : ohayDiscount ? 'Ohay' : 'Custom' }} Discount
+                                        {{ canziDiscount ? 'Canzi' : glovoDiscount ? 'Glovo' : ohayDiscount ? 'Ohay' : t('pos.customDiscount') }} — {{ t('pos.discountLabel') }}
                                     </span>
                                     <div class="flex items-center space-x-1.5">
                                         <input
@@ -699,16 +726,16 @@
                             <div class="rounded-xl border border-gray-100 bg-white px-3 py-2 shadow-2xs">
                                 <div v-if="discountAmount > 0" class="mb-1 space-y-0.5 border-b border-gray-100 pb-1 text-xs">
                                     <div class="flex justify-between text-gray-500">
-                                        <span>Subtotal</span>
+                                        <span>{{ t('pos.subtotal') }}</span>
                                         <span class="font-medium">{{ formatPrice(subtotal) }}</span>
                                     </div>
                                     <div class="flex justify-between text-green-600">
-                                        <span>Discount</span>
+                                        <span>{{ t('pos.discount') }}</span>
                                         <span class="font-semibold">-{{ formatPrice(discountAmount) }}</span>
                                     </div>
                                 </div>
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold tracking-wide text-gray-600 uppercase">Total</span>
+                                    <span class="text-xs font-bold tracking-wide text-gray-600 uppercase">{{ t('common.total') }}</span>
                                     <span class="text-lg font-extrabold text-green-600">{{ formatPrice(total) }}</span>
                                 </div>
                             </div>
@@ -716,14 +743,14 @@
                             <!-- Amount Received Trigger (Opens Number Keyboard Bottom Sheet) -->
                             <div>
                                 <div class="mb-1 flex items-center justify-between">
-                                    <label class="text-xs font-semibold text-gray-700">Amount Received</label>
+                                    <label class="text-xs font-semibold text-gray-700">{{ t('pos.amountReceived') }}</label>
                                     <button
                                         v-if="amountReceived > 0"
                                         type="button"
                                         @click="amountReceived = 0"
                                         class="text-[11px] font-semibold text-gray-400 hover:text-red-500"
                                     >
-                                        Reset
+                                        {{ t('pos.resetAmount') }}
                                     </button>
                                 </div>
                                 <button
@@ -739,7 +766,7 @@
                                     </div>
                                     <span class="flex items-center space-x-1.5 rounded-lg bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700">
                                         <Calculator class="h-3.5 w-3.5" />
-                                        <span>Keyboard</span>
+                                        <span>{{ t('pos.keyboard') }}</span>
                                     </span>
                                 </button>
 
@@ -756,7 +783,7 @@
                                                 : 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100',
                                         ]"
                                     >
-                                        Exact
+                                        {{ t('pos.exactAmount') }}
                                     </button>
                                     <button
                                         v-for="amount in [50, 100, 200, 500]"
@@ -785,7 +812,7 @@
                             >
                                 <span class="flex items-center">
                                     <AlertCircle v-if="change < 0" class="mr-1.5 h-3.5 w-3.5" />
-                                    {{ change >= 0 ? 'Change to return' : 'Remaining needed' }}
+                                    {{ change >= 0 ? t('pos.changeToReturn') : t('pos.remainingNeeded') }}
                                 </span>
                                 <span class="font-extrabold">
                                     {{ formatPrice(Math.abs(change)) }}
@@ -796,16 +823,17 @@
                             <button
                                 type="button"
                                 @click="submitOrder"
-                                :disabled="!canSubmitOrder"
+                                :disabled="!canSubmitOrder || processing"
                                 :class="[
                                     'flex w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-bold text-white transition-colors focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none',
-                                    canSubmitOrder
+                                    canSubmitOrder && !processing
                                         ? 'bg-green-600 shadow-sm hover:bg-green-700'
                                         : 'cursor-not-allowed bg-gray-300',
                                 ]"
                             >
-                                <CheckCircle2 class="mr-2 h-4 w-4" />
-                                Complete Order
+                                <LoaderCircle v-if="processing" class="mr-2 h-4 w-4 animate-spin" />
+                                <CheckCircle2 v-else class="mr-2 h-4 w-4" />
+                                {{ processing ? t('pos.processing') : t('pos.completeOrder') }}
                             </button>
                         </div>
                     </div>
@@ -825,7 +853,7 @@
                         <div class="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-green-100">
                             <Check class="h-6 w-6 text-green-600" />
                         </div>
-                        <h3 class="mb-4 text-center text-lg font-semibold text-gray-900">Order Complete!</h3>
+                        <h3 class="mb-4 text-center text-lg font-semibold text-gray-900">{{ t('pos.orderComplete') }}</h3>
                         <div class="mb-4 max-h-48 overflow-y-auto border-b border-gray-100 pb-4">
                             <div v-for="item in orderDetails?.orderItems" :key="item.id" class="mb-1.5 flex justify-between text-sm">
                                 <span class="text-gray-700">{{ item.product.affichage_name || item.product.name }} × {{ item.quantity }}</span>
@@ -834,19 +862,19 @@
                         </div>
                         <div class="space-y-2 text-sm">
                             <div class="flex justify-between rounded-lg bg-green-50 p-2.5 font-semibold text-gray-900">
-                                <span>Total</span>
+                                <span>{{ t('common.total') }}</span>
                                 <span>{{ formatPrice(orderDetails?.total) }}</span>
                             </div>
                             <div v-if="(orderDetails?.discount ?? 0) > 0" class="flex justify-between text-green-600">
-                                <span>Discount Applied</span>
+                                <span>{{ t('pos.discountApplied') }}</span>
                                 <span class="font-medium">-{{ formatPrice(orderDetails?.discount) }}</span>
                             </div>
                             <div class="flex justify-between text-gray-600">
-                                <span>Amount Received</span>
+                                <span>{{ t('pos.amountReceived') }}</span>
                                 <span class="font-medium text-gray-900">{{ formatPrice(orderDetails?.mnt_recu) }}</span>
                             </div>
                             <div class="flex justify-between text-green-600">
-                                <span>Change</span>
+                                <span>{{ t('pos.change') }}</span>
                                 <span class="font-medium">{{ formatPrice(orderDetails?.mnt_rendu) }}</span>
                             </div>
                         </div>
@@ -857,7 +885,7 @@
                                 class="flex items-center justify-center rounded-xl bg-blue-600 px-3 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 sm:text-sm"
                             >
                                 <Printer class="mr-1.5 h-4 w-4 shrink-0" />
-                                Print Receipt
+                                {{ t('pos.printReceipt') }}
                             </button>
                             <button
                                 type="button"
@@ -865,14 +893,14 @@
                                 class="flex items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-semibold text-amber-800 shadow-xs transition-colors hover:bg-amber-100 active:scale-95 sm:text-sm"
                             >
                                 <Lock class="mr-1.5 h-4 w-4 shrink-0" />
-                                Open Caisse
+                                {{ t('pos.openDrawer') }}
                             </button>
                             <button
                                 type="button"
                                 @click="closeSuccessModal"
                                 class="flex items-center justify-center rounded-xl bg-green-600 px-3 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:text-sm"
                             >
-                                New Order
+                                {{ t('pos.newOrder') }}
                             </button>
                         </div>
                     </div>
@@ -958,7 +986,7 @@
                 <div class="mb-4 flex items-center justify-between">
                     <div class="flex items-center space-x-2">
                         <Clock class="h-5 w-5 text-amber-600" />
-                        <h3 class="text-base font-bold text-gray-900">Commandes en attente ({{ heldOrders.length }})</h3>
+                        <h3 class="text-base font-bold text-gray-900">{{ t('pos.heldOrders') }} ({{ heldOrders.length }})</h3>
                     </div>
                     <button type="button" @click="showHeldOrdersModal = false" class="text-gray-400 hover:text-gray-600">
                         <X class="h-5 w-5" />
@@ -966,7 +994,7 @@
                 </div>
 
                 <div v-if="heldOrders.length === 0" class="py-8 text-center text-xs text-gray-500">
-                    Aucune commande en attente
+                    {{ t('pos.noHeldOrders') }}
                 </div>
 
                 <div v-else class="max-h-80 space-y-2.5 overflow-y-auto">
@@ -988,14 +1016,14 @@
                                 @click="resumeHeldOrder(held.id)"
                                 class="flex-1 rounded-lg bg-green-600 py-1.5 text-xs font-bold text-white hover:bg-green-700"
                             >
-                                Reprendre
+                                {{ t('pos.resumeOrder') }}
                             </button>
                             <button
                                 type="button"
                                 @click="deleteHeldOrder(held.id)"
                                 class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100"
                             >
-                                Supprimer
+                                {{ t('common.delete') }}
                             </button>
                         </div>
                     </div>
@@ -1010,7 +1038,7 @@
                 <div class="mb-4 flex items-center justify-between">
                     <div class="flex items-center space-x-2">
                         <History class="h-5 w-5 text-blue-600" />
-                        <h3 class="text-base font-bold text-gray-900">Reprendre une commande (Aujourd'hui)</h3>
+                        <h3 class="text-base font-bold text-gray-900">{{ t('pos.recentOrders') }}</h3>
                     </div>
                     <button type="button" @click="showRecentOrdersModal = false" class="text-gray-400 hover:text-gray-600">
                         <X class="h-5 w-5" />
@@ -1018,10 +1046,10 @@
                 </div>
 
                 <div v-if="loadingRecentOrders" class="py-8 text-center text-xs text-gray-500">
-                    Chargement...
+                    {{ t('common.loading') }}
                 </div>
                 <div v-else-if="recentOrders.length === 0" class="py-8 text-center text-xs text-gray-500">
-                    Aucune commande trouvée aujourd'hui
+                    {{ t('orders.noOrders') }}
                 </div>
                 <div v-else class="max-h-80 space-y-2.5 overflow-y-auto">
                     <div
@@ -1030,7 +1058,7 @@
                         class="rounded-xl border border-gray-100 bg-gray-50 p-3"
                     >
                         <div class="mb-1 flex items-center justify-between">
-                            <span class="text-xs font-bold text-gray-900">Commande #{{ ord.id }}</span>
+                            <span class="text-xs font-bold text-gray-900">{{ t('pos.orderNumber') }}{{ ord.id }}</span>
                             <span class="text-xs font-extrabold text-green-600">{{ formatPrice(ord.total) }}</span>
                         </div>
                         <p class="mb-2 truncate text-[11px] text-gray-500">
@@ -1042,6 +1070,119 @@
                             class="w-full rounded-lg bg-blue-600 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
                         >
                             Modifier & Ajouter des produits
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Employee Personal PIN Login Modal -->
+        <div v-if="showEmployeeLoginModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+                class="fixed inset-0 bg-black/50 backdrop-blur-xs"
+                @click="!mustLoginBeforePos && closeEmployeeLoginModal()"
+            ></div>
+            <div class="relative z-10 w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl">
+                <div class="mb-4 flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-green-50 text-green-600">
+                            <UserCheck class="h-4 w-4" />
+                        </div>
+                        <h3 class="text-base font-bold text-gray-900">
+                            {{ selectedEmployee ? `PIN : ${selectedEmployee.name}` : t('auth.pinTitle') }}
+                        </h3>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <LocaleSwitcher compact @error="showError" />
+                        <button
+                            v-if="!mustLoginBeforePos"
+                            type="button"
+                            @click="closeEmployeeLoginModal"
+                            class="flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 1: Select Employee -->
+                <div v-if="!selectedEmployee" class="max-h-72 space-y-2 overflow-y-auto">
+                    <p v-if="posEmployeesList.length === 0" class="py-6 text-center text-xs text-gray-500">
+                        {{ t('auth.noEmployees') }}
+                    </p>
+                    <button
+                        v-for="emp in posEmployeesList"
+                        :key="emp.id"
+                        type="button"
+                        @click="selectEmployeeForLogin(emp)"
+                        class="flex w-full items-center justify-between rounded-2xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-left transition-colors hover:border-green-400 hover:bg-green-50"
+                    >
+                        <span class="text-sm font-bold text-gray-900">{{ emp.name }}</span>
+                        <span class="rounded-lg bg-white px-2 py-0.5 text-[10px] font-bold text-gray-600 uppercase shadow-2xs">
+                            {{ emp.role }}
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Step 2: 6-Digit Personal PIN -->
+                <div v-else>
+                    <button
+                        type="button"
+                        @click="selectedEmployee = null; employeePinInput = ''; employeePinError = ''"
+                        class="mb-2 text-xs font-semibold text-green-700 hover:underline"
+                    >
+                        ← {{ t('nav.switchEmployee') }}
+                    </button>
+
+                    <div class="mb-3 flex justify-center space-x-2 py-2">
+                        <div
+                            v-for="i in 6"
+                            :key="i"
+                            :class="[
+                                'flex h-10 w-9 items-center justify-center rounded-xl border-2 text-lg font-bold transition-all',
+                                employeePinInput.length >= i
+                                    ? 'border-green-600 bg-green-50 text-green-700'
+                                    : 'border-gray-200 bg-gray-50 text-gray-300',
+                            ]"
+                        >
+                            {{ employeePinInput.length >= i ? '•' : '' }}
+                        </div>
+                    </div>
+
+                    <p v-if="employeePinError" class="mb-3 text-center text-xs font-semibold text-red-500">
+                        {{ employeePinError }}
+                    </p>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <button
+                            v-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9']"
+                            :key="key"
+                            type="button"
+                            @click="pressEmployeePinKey(key)"
+                            class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-lg font-bold text-gray-900 transition-all hover:bg-gray-50 active:scale-95"
+                        >
+                            {{ key }}
+                        </button>
+                        <button
+                            type="button"
+                            @click="employeePinInput = ''; employeePinError = ''"
+                            class="flex h-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-xs font-bold text-red-600 transition-all hover:bg-red-100 active:scale-95"
+                        >
+                            Clear
+                        </button>
+                        <button
+                            type="button"
+                            @click="pressEmployeePinKey('0')"
+                            class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-lg font-bold text-gray-900 transition-all hover:bg-gray-50 active:scale-95"
+                        >
+                            0
+                        </button>
+                        <button
+                            type="button"
+                            @click="employeePinInput = employeePinInput.slice(0, -1)"
+                            class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-gray-100 text-gray-700 transition-all hover:bg-gray-200 active:scale-95"
+                        >
+                            <Delete class="h-5 w-5" />
                         </button>
                     </div>
                 </div>
@@ -1232,19 +1373,28 @@
                             @click="clearNumpad"
                             class="col-span-1 rounded-2xl border border-red-200 bg-red-50 py-3 text-sm font-bold text-red-600 transition-colors hover:bg-red-100"
                         >
-                            Clear
+                            {{ t('pos.clearCart') }}
                         </button>
                         <button
                             type="button"
                             @click="closeNumpadSheet"
                             class="col-span-2 rounded-2xl bg-green-600 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-green-700"
                         >
-                            Done
+                            {{ t('common.confirm') }}
                         </button>
                     </div>
                 </div>
             </div>
         </Transition>
+
+        <!-- Item Customization Modal -->
+        <ItemCustomizationModal
+            :open="showCustomizeModal"
+            :product="customizingItem?.product ?? null"
+            :sauces="saucesList"
+            @close="showCustomizeModal = false"
+            @confirm="applyItemCustomization"
+        />
 
         <!-- Error Alert -->
         <div v-if="errorMessage" class="fixed right-4 bottom-4 z-50 rounded-xl border-l-4 border-red-500 bg-red-50 p-4 shadow-md">
@@ -1260,7 +1410,11 @@
 </template>
 
 <script setup lang="ts">
+import ItemCustomizationModal from '@/components/ItemCustomizationModal.vue';
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue';
+import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
+import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
     AlertCircle,
@@ -1274,6 +1428,7 @@ import {
     Image,
     LayoutGrid,
     List,
+    LoaderCircle,
     Lock,
     Maximize2,
     Minimize2,
@@ -1286,8 +1441,10 @@ import {
     Search,
     ShoppingBag,
     ShoppingCart,
+    SlidersHorizontal,
     Tag,
     Trash2,
+    UserCheck,
     UtensilsCrossed,
     X,
 } from 'lucide-vue-next';
@@ -1311,11 +1468,20 @@ interface Product {
     image_url?: string;
     category_id?: number;
     category?: Category;
+    recipes?: any[];
 }
 
 interface CartItem {
     product: Product;
     quantity: number;
+    customizations?: {
+        removed_ingredient_ids: number[];
+        remove_all_sauces: boolean;
+        selected_sauce_ids: number[];
+        extra_cheddar: boolean;
+    };
+    extra_price?: number;
+    summary?: string;
 }
 
 interface OrderDetails {
@@ -1342,10 +1508,33 @@ const ohayDiscountPercentage = ref(20);
 const customDiscountPercentage = ref(0);
 const customDiscount = ref(false);
 
+interface PosEmployee {
+    id: number;
+    name: string;
+    role: string;
+}
+
 const props = defineProps<{
     categories: Category[];
+    sauces?: { id: number; name: string; slug: string }[];
     dailyOrderNumber?: number;
+    posEmployees?: PosEmployee[];
 }>();
+const saucesList = computed(() => props.sauces ?? []);
+const showCustomizeModal = ref(false);
+const customizingItem = ref<CartItem | null>(null);
+
+const page = usePage();
+const activeUser = computed(() => (page.props.auth as any)?.user ?? null);
+const requirePosAuth = computed(() => Boolean((page.props.pos as any)?.require_auth));
+const mustLoginBeforePos = computed(() => requirePosAuth.value && !activeUser.value);
+const posEmployeesList = ref<PosEmployee[]>(props.posEmployees || []);
+const { t, locale } = useLocale();
+const showEmployeeLoginModal = ref<boolean>(mustLoginBeforePos.value);
+const selectedEmployee = ref<PosEmployee | null>(null);
+const employeePinInput = ref<string>('');
+const employeePinError = ref<string>('');
+const pendingClientRequestId = ref<string | null>(null);
 
 const currentDailySeq = ref<number>(props.dailyOrderNumber ?? 0);
 
@@ -1435,7 +1624,7 @@ const filteredProducts = computed(() => {
 });
 
 const subtotal = computed(() => {
-    return cart.value.reduce((sum: number, item: CartItem) => sum + item.product.price * item.quantity, 0);
+    return cart.value.reduce((sum: number, item: CartItem) => sum + (Number(item.product.price) + (item.extra_price ?? 0)) * item.quantity, 0);
 });
 
 const totalCartItems = computed(() => {
@@ -1578,7 +1767,7 @@ const printReceipt = () => {
 const getProductCategoryId = (product: Product): number | undefined => product.category_id ?? product.category?.id;
 
 const addToCart = (product: Product) => {
-    const existingItem = cart.value.find((item: CartItem) => item.product.id === product.id);
+    const existingItem = cart.value.find((item: CartItem) => item.product.id === product.id && !item.customizations);
     if (existingItem) {
         existingItem.quantity++;
     } else {
@@ -1609,6 +1798,32 @@ const animateProduct = (productId: number) => {
     }
 };
 
+const openCustomizeItem = (item: CartItem) => {
+    customizingItem.value = item;
+    showCustomizeModal.value = true;
+};
+
+const applyItemCustomization = (payload: {
+    removed_ingredient_ids: number[];
+    remove_all_sauces: boolean;
+    selected_sauce_ids: number[];
+    extra_cheddar: boolean;
+    extra_price: number;
+    summary: string;
+}) => {
+    if (!customizingItem.value) return;
+    customizingItem.value.customizations = {
+        removed_ingredient_ids: payload.removed_ingredient_ids,
+        remove_all_sauces: payload.remove_all_sauces,
+        selected_sauce_ids: payload.selected_sauce_ids,
+        extra_cheddar: payload.extra_cheddar,
+    };
+    customizingItem.value.extra_price = payload.extra_price;
+    customizingItem.value.summary = payload.summary;
+    showCustomizeModal.value = false;
+    customizingItem.value = null;
+};
+
 const incrementQuantity = (item: CartItem) => {
     item.quantity++;
 };
@@ -1617,7 +1832,7 @@ const decrementQuantity = (item: CartItem) => {
     if (item.quantity > 1) {
         item.quantity--;
     } else {
-        cart.value = cart.value.filter((cartItem: CartItem) => cartItem.product.id !== item.product.id);
+        cart.value = cart.value.filter((cartItem: CartItem) => cartItem !== item);
     }
 };
 
@@ -1629,8 +1844,19 @@ const formatPrice = (price: number | undefined) => {
     }).format(price);
 };
 
+const generateClientRequestId = (): string => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+};
+
 const submitOrder = async () => {
     if (!canSubmitOrder.value || processing.value) return;
+
+    if (!pendingClientRequestId.value) {
+        pendingClientRequestId.value = generateClientRequestId();
+    }
 
     const discount = discountAmount.value;
     const discountType = activeDiscountType.value;
@@ -1638,57 +1864,40 @@ const submitOrder = async () => {
         items: cart.value.map((item: CartItem) => ({
             product_id: item.product.id,
             quantity: item.quantity,
+            customizations: item.customizations ?? null,
         })),
         discount: discount,
         discount_type: discountType,
         mnt_recu: amountReceived.value,
         save_order: saveOrder.value,
         editing_order_id: editingOrderId.value,
+        client_request_id: pendingClientRequestId.value,
     };
-
-    // Open the Order Complete / Print modal immediately without waiting for the server
-    currentDailySeq.value += 1;
-    const optimisticSeq = currentDailySeq.value;
-
-    orderDetails.value = {
-        id: `TEMP_${Date.now()}`,
-        daily_number: optimisticSeq,
-        total: total.value,
-        mnt_recu: amountReceived.value,
-        mnt_rendu: Math.max(0, Math.round(change.value * 100) / 100),
-        discount: discount,
-        discount_type: discountType ?? undefined,
-        created_at: new Date().toISOString(),
-        orderItems: cart.value.map((item: CartItem, idx: number) => ({
-            id: idx + 1,
-            product: item.product,
-            quantity: item.quantity,
-            price: item.product.price,
-            subtotal: item.product.price * item.quantity,
-        })),
-    };
-    showSuccessModal.value = true;
 
     try {
         processing.value = true;
-        const response = await axios.post('/customer-order', payload);
+        const response = await axios.post('/customer-order', payload, { timeout: 10000 });
 
         if (response.data.success) {
             if (typeof response.data.daily_number === 'number') {
                 currentDailySeq.value = response.data.daily_number;
             }
-            if (showSuccessModal.value) {
-                orderDetails.value = {
-                    ...response.data.order,
-                    daily_number: response.data.daily_number ?? optimisticSeq,
-                };
-            }
+            orderDetails.value = {
+                ...response.data.order,
+                daily_number: response.data.daily_number ?? currentDailySeq.value,
+            };
+            pendingClientRequestId.value = null;
+            showSuccessModal.value = true;
         } else {
             throw new Error(response.data.message || 'Order could not be completed');
         }
     } catch (error: any) {
         console.error('Order submission error:', error);
-        showError(error.response?.data?.message || error.message || 'An error occurred while processing your order');
+        const msg =
+            error.code === 'ECONNABORTED'
+                ? 'Délai réseau dépassé. Vous pouvez réessayer sans risque de doublon.'
+                : error.response?.data?.message || error.message || "Erreur lors de l'enregistrement de la commande.";
+        showError(msg);
     } finally {
         processing.value = false;
     }
@@ -1707,6 +1916,7 @@ const closeSuccessModal = () => {
     orderType.value = 'sur_place';
     clientPhone.value = '';
     editingOrderId.value = null;
+    pendingClientRequestId.value = null;
 };
 
 const getProductQuantity = (productId: number) => {
@@ -1909,7 +2119,7 @@ const submitCaissePin = (pin: string) => {
               : '/customer-order/open-drawer';
 
     axios
-        .post(endpoint, { pin })
+        .post(endpoint, { pin, action: pinAction.value })
         .then((response) => {
             if (response.data.success) {
                 const completedAction = pinAction.value;
@@ -1942,7 +2152,78 @@ const pressCaissePinKey = (key: string) => {
     }
 };
 
+const openEmployeeLoginModal = () => {
+    selectedEmployee.value = null;
+    employeePinInput.value = '';
+    employeePinError.value = '';
+    showEmployeeLoginModal.value = true;
+};
+
+const closeEmployeeLoginModal = () => {
+    if (mustLoginBeforePos.value) return;
+    showEmployeeLoginModal.value = false;
+    selectedEmployee.value = null;
+    employeePinInput.value = '';
+    employeePinError.value = '';
+};
+
+const selectEmployeeForLogin = (emp: PosEmployee) => {
+    selectedEmployee.value = emp;
+    employeePinInput.value = '';
+    employeePinError.value = '';
+};
+
+const submitEmployeePinLogin = (pin: string) => {
+    if (!selectedEmployee.value) return;
+    axios
+        .post('/pos/login-pin', {
+            user_id: selectedEmployee.value.id,
+            pin,
+        })
+        .then((res) => {
+            if (res.data.success) {
+                if (res.data.locale) {
+                    locale.value = res.data.locale === 'en' ? 'en' : 'fr';
+                }
+                showEmployeeLoginModal.value = false;
+                selectedEmployee.value = null;
+                employeePinInput.value = '';
+                router.reload({ only: ['auth', 'locale'] });
+            } else {
+                employeePinError.value = res.data.message || t('auth.invalidPin');
+                employeePinInput.value = '';
+            }
+        })
+        .catch((err: any) => {
+            employeePinError.value = err.response?.data?.message || t('auth.invalidPin');
+            employeePinInput.value = '';
+        });
+};
+
+const pressEmployeePinKey = (key: string) => {
+    if (employeePinInput.value.length >= 6) return;
+    employeePinError.value = '';
+    employeePinInput.value += key;
+    if (employeePinInput.value.length === 6) {
+        submitEmployeePinLogin(employeePinInput.value);
+    }
+};
+
 const handleGlobalKeydown = (event: KeyboardEvent) => {
+    if (showEmployeeLoginModal.value && selectedEmployee.value) {
+        if (event.key >= '0' && event.key <= '9') {
+            event.preventDefault();
+            pressEmployeePinKey(event.key);
+        } else if (event.key === 'Backspace') {
+            event.preventDefault();
+            employeePinInput.value = employeePinInput.value.slice(0, -1);
+        } else if (event.key === 'Escape' && !mustLoginBeforePos.value) {
+            event.preventDefault();
+            closeEmployeeLoginModal();
+        }
+        return;
+    }
+
     if (showCaissePinModal.value) {
         if (event.key >= '0' && event.key <= '9') {
             event.preventDefault();

@@ -19,7 +19,26 @@ class ProductResource extends Resource
     protected static ?string $model = Product::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-cube';
-    protected static ?string $navigationGroup = 'Shop Management';
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('pos.filament.shop_group');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('pos.filament.products');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('pos.filament.product');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('pos.filament.products');
+    }
 
     public static function form(Form $form): Form
     {
