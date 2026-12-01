@@ -6,9 +6,13 @@ use App\Models\ComplimentaryMeal;
 use App\Models\PrintLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Process;
 
 class ComplimentaryMealTicketService
 {
+    public function __construct(private RecipeCustomizationService $recipes) {}
+
     /**
      * French-only BON DE CUISINE for Repas Personnel / Repas Famille.
      * Displays NO prices, NO indicative values, NO payments, and NO cash totals.
@@ -32,37 +36,34 @@ class ComplimentaryMealTicketService
 
         $lines = [
             'SALADAY',
-            '',
             'BON DE CUISINE',
-            '',
             $typeHeading,
-            '',
             $ticketCode,
             '',
-            'DATE : ' . $dateFormatted,
-            'HEURE : ' . $timeFormatted,
-            '',
+            $dateFormatted . ' — ' . $timeFormatted,
             'CAISSIER : ' . $cashierName,
             'BÉNÉFICIAIRE : ' . $beneficiaryName,
             '',
-            '--------------------------',
         ];
 
         foreach ($meal->items as $item) {
-            $itemName = mb_strtoupper(trim($item->product_name));
-            $lines[] = "{$item->quantity} x {$itemName}";
-            if (! empty($item->variant_notes)) {
-                $lines[] = '   (' . trim($item->variant_notes) . ')';
-            }
+            $itemLines = $this->recipes->formatKitchenItemLines(
+                (int) $item->quantity,
+                (string) $item->product_name,
+                is_array($item->customizations_json) ? $item->customizations_json : null,
+                $item->customization_summary,
+                $item->variant_notes
+            );
+            array_push($lines, ...$itemLines);
         }
 
         if (! empty($meal->notes)) {
+            $lines[] = 'NOTES CUISINE :';
+            $lines[] = '  - ' . mb_strtoupper(trim($meal->notes));
             $lines[] = '';
-            $lines[] = 'NOTE : ' . trim($meal->notes);
         }
 
-        $lines[] = '--------------------------';
-        $lines[] = '';
+        $lines[] = '------------------------------';
         $lines[] = 'OFFERT';
 
         return implode("\n", $lines);
@@ -137,23 +138,58 @@ class ComplimentaryMealTicketService
                 $errorMessage = 'kitchen_print_script_missing';
                 $ok = false;
             } else {
-                $tmpFile = storage_path('app/tmp_kitchen_' . uniqid() . '.txt');
+                $tmpFile = storage_path('app/tmp_kitchen_' . uniqid('', true) . '.txt');
                 file_put_contents($tmpFile, $text);
 
-                $cmd = sprintf(
-                    'powershell -NoProfile -ExecutionPolicy Bypass -File %s -TextPath %s 2>&1',
-                    escapeshellarg($scriptPath),
-                    escapeshellarg($tmpFile)
-                );
-                exec($cmd, $output, $exitCode);
+                $psExe = file_exists('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+                    ? 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+                    : 'powershell';
+                $env = [];
+                foreach (['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'ComSpec', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA'] as $k) {
+                    $v = getenv($k);
+                    if ($v !== false && $v !== '') {
+                        $env[$k] = $v;
+                    }
+                }
+                $env['SystemRoot'] = $env['SystemRoot'] ?? 'C:\\Windows';
+                $env['WINDIR'] = $env['WINDIR'] ?? 'C:\\Windows';
+                $env['TEMP'] = $env['TEMP'] ?? sys_get_temp_dir();
+                $env['TMP'] = $env['TMP'] ?? sys_get_temp_dir();
 
-                if (file_exists($tmpFile)) {
-                    @unlink($tmpFile);
+                $exitCode = 1;
+                $outputStr = '';
+                try {
+                    $proc = new Process([
+                        $psExe,
+                        '-NoProfile',
+                        '-ExecutionPolicy',
+                        'Bypass',
+                        '-File',
+                        $scriptPath,
+                        '-TextPath',
+                        $tmpFile,
+                    ], null, $env);
+                    $proc->setTimeout(15);
+                    $proc->run();
+                    $exitCode = $proc->getExitCode() ?? 1;
+                    $outputStr = trim($proc->getErrorOutput() ?: $proc->getOutput());
+                } catch (\Throwable $e) {
+                    $outputStr = $e->getMessage();
+                } finally {
+                    if (file_exists($tmpFile)) {
+                        @unlink($tmpFile);
+                    }
                 }
 
                 if ($exitCode !== 0) {
                     $status = 'failed';
-                    $errorMessage = mb_substr(implode("\n", $output), 0, 250);
+                    $errorMessage = mb_substr($outputStr ?: 'kitchen_print_failed', 0, 250);
+                    Log::error('Complimentary kitchen print failed', [
+                        'meal_id' => $meal->id,
+                        'ticket_number' => $meal->ticket_number,
+                        'exit_code' => $exitCode,
+                        'stderr' => $errorMessage,
+                    ]);
                     $ok = false;
                 } else {
                     $status = 'dispatched';

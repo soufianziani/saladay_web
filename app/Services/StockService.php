@@ -47,10 +47,25 @@ class StockService
     }
 
     /**
+     * Convert a recipe consumption quantity into the ingredient's configured stock unit (KG, L, or PCS).
+     * Never silently converts PCS to KG or L.
+     */
+    public function convertRecipeQuantityToStockUnit(float $recipeQty, string $stockUnit): float
+    {
+        $unit = strtoupper(trim($stockUnit));
+
+        return match ($unit) {
+            'KG', 'L' => round($recipeQty / 1000, 3),
+            'PCS', 'PIECE' => round($recipeQty, 3),
+            default => round($recipeQty, 3),
+        };
+    }
+
+    /**
      * Exact-once stock deduction for a confirmed Order.
      * Negative inventory is permitted and never blocks checkout.
      *
-     * @param  array<int, float>  $ingredientTotals
+     * @param  array<int, float>  $ingredientTotals  Quantities in recipe units (g, ml, or piece)
      */
     public function deductForReference(string $referenceType, int $referenceId, array $ingredientTotals, ?User $actor = null): void
     {
@@ -66,8 +81,8 @@ class StockService
                 ->get()
                 ->keyBy('id');
 
-            foreach ($ingredientTotals as $ingId => $qtyUsed) {
-                if ($qtyUsed <= 0 || ! isset($ingredients[$ingId])) {
+            foreach ($ingredientTotals as $ingId => $rawQtyUsed) {
+                if ($rawQtyUsed <= 0 || ! isset($ingredients[$ingId])) {
                     continue;
                 }
 
@@ -77,6 +92,11 @@ class StockService
                 }
 
                 $ing = $ingredients[$ingId];
+                $qtyUsed = $this->convertRecipeQuantityToStockUnit((float) $rawQtyUsed, (string) $ing->unit);
+                if ($qtyUsed <= 0) {
+                    continue;
+                }
+
                 $newBalance = round(((float) $ing->current_quantity) - $qtyUsed, 3);
                 $ing->update(['current_quantity' => $newBalance]);
 
@@ -85,7 +105,7 @@ class StockService
                     'reference_type' => $referenceType,
                     'reference_id' => $referenceId,
                     'movement_type' => StockMovement::TYPE_DEDUCTION,
-                    'quantity_delta' => -round($qtyUsed, 3),
+                    'quantity_delta' => -$qtyUsed,
                     'balance_after' => $newBalance,
                     'user_id' => $actor?->id,
                     'idempotency_key' => $idempotencyKey,

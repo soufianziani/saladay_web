@@ -6,10 +6,93 @@ use App\Models\Order;
 use App\Models\PrintLog;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Process;
 
 class OrderPrintService
 {
-    public function __construct(private AuditLogService $audit) {}
+    public const PRINTER_NAME = 'printer WD8260';
+
+    public function __construct(
+        private AuditLogService $audit,
+        private RecipeCustomizationService $recipes,
+    ) {}
+
+    /**
+     * Build a safe Windows environment array so Symfony Process works under Apache/XAMPP
+     * (where php.ini variables_order=GPCS leaves $_ENV empty) and php artisan serve.
+     *
+     * @return array<string, string>
+     */
+    private function windowsProcessEnv(): array
+    {
+        $env = [];
+        foreach (['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'ComSpec', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA'] as $key) {
+            $val = getenv($key);
+            if ($val !== false && $val !== '') {
+                $env[$key] = $val;
+            }
+        }
+        $env['SystemRoot'] = $env['SystemRoot'] ?? 'C:\\Windows';
+        $env['WINDIR'] = $env['WINDIR'] ?? 'C:\\Windows';
+        $env['TEMP'] = $env['TEMP'] ?? sys_get_temp_dir();
+        $env['TMP'] = $env['TMP'] ?? sys_get_temp_dir();
+        if (empty($env['PATH'])) {
+            $env['PATH'] = 'C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0';
+        }
+
+        return $env;
+    }
+
+    private function powerShellExecutable(): string
+    {
+        $fullPath = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+
+        return file_exists($fullPath) ? $fullPath : 'powershell';
+    }
+
+    private function logPrintDiagnostic(
+        string $ticketType,
+        Order $order,
+        string $executable,
+        ?int $exitCode,
+        string $stderr,
+        ?string $exceptionMessage,
+        float $durationMs,
+        string $outcome
+    ): void {
+        $sanitizedStderr = mb_substr(trim(preg_replace('/\s+/', ' ', $stderr) ?? ''), 0, 500);
+        $context = [
+            'print_type' => $ticketType,
+            'order_id' => $order->id,
+            'daily_number' => $order->daily_number,
+            'printer_name' => self::PRINTER_NAME,
+            'executable' => basename($executable),
+            'exit_code' => $exitCode,
+            'stderr' => $sanitizedStderr !== '' ? $sanitizedStderr : null,
+            'exception' => $exceptionMessage,
+            'duration_ms' => round($durationMs, 1),
+            'outcome' => $outcome,
+        ];
+
+        if ($outcome === 'failed') {
+            Log::error('POS print dispatch failed', $context);
+        } else {
+            Log::info('POS print dispatch completed', $context);
+        }
+    }
+
+    /**
+     * Resolve the display timestamp string matching the cashier PC's local clock at confirmation.
+     */
+    public function resolveDisplayDateTime(Order $order): Carbon
+    {
+        if (! empty($order->local_display_time)) {
+            return Carbon::createFromFormat('Y-m-d H:i:s', $order->local_display_time);
+        }
+
+        return Carbon::parse($order->created_at);
+    }
 
     /**
      * Format French Customer Ticket payload (NO customizations, NO cashier name).
@@ -19,12 +102,13 @@ class OrderPrintService
     public function formatCustomerPayload(Order $order, bool $isDuplicate = false): array
     {
         $order->loadMissing('orderItems.product');
-        $casablancaTime = Carbon::parse($order->created_at)->setTimezone('Africa/Casablanca')->format('Y-m-d H:i:s');
+        $displayDt = $this->resolveDisplayDateTime($order);
+        $orderNumber = (string) ($order->daily_number ?: $order->id);
 
         return [
-            'order_id' => $isDuplicate ? ($order->id . ' (DUPLICATA)') : (string) $order->id,
+            'order_id' => $isDuplicate ? ($orderNumber . ' (DUPLICATA)') : $orderNumber,
             'is_duplicate' => $isDuplicate,
-            'date' => $casablancaTime,
+            'date' => $displayDt->format('Y-m-d H:i:s'),
             'items' => $order->orderItems->map(fn ($item) => [
                 'name' => $item->product->affichage_name ?: $item->product->name,
                 'quantity' => $item->quantity,
@@ -44,31 +128,30 @@ class OrderPrintService
     public function formatKitchenText(Order $order, bool $isDuplicate = false): string
     {
         $order->loadMissing('orderItems.product');
-        $dt = Carbon::parse($order->created_at)->setTimezone('Africa/Casablanca');
+        $dt = $this->resolveDisplayDateTime($order);
+        $rawNum = (int) ($order->daily_number ?: $order->id);
+        $orderNumber = str_pad((string) $rawNum, 4, '0', STR_PAD_LEFT);
 
         $lines = [
             'SALADAY',
-            '',
             'BON DE CUISINE' . ($isDuplicate ? ' (DUPLICATA)' : ''),
             '',
-            'COMMANDE #' . $order->id,
-            'DATE: ' . $dt->format('d/m/Y'),
-            'HEURE: ' . $dt->format('H:i'),
+            'COMMANDE N° ' . $orderNumber,
+            $dt->format('d/m/Y') . ' — ' . $dt->format('H:i'),
             '',
-            '--------------------------',
         ];
 
         foreach ($order->orderItems as $item) {
-            $name = mb_strtoupper($item->product->affichage_name ?: $item->product->name);
-            $lines[] = "{$item->quantity} x {$name}";
-            if (! empty($item->customization_summary)) {
-                foreach (explode("\n", $item->customization_summary) as $noteLine) {
-                    $lines[] = '   ' . mb_strtoupper(trim($noteLine));
-                }
-            }
+            $itemLines = $this->recipes->formatKitchenItemLines(
+                (int) $item->quantity,
+                (string) ($item->product->affichage_name ?: $item->product->name),
+                is_array($item->customizations_json) ? $item->customizations_json : null,
+                $item->customization_summary
+            );
+            array_push($lines, ...$itemLines);
         }
 
-        $lines[] = '--------------------------';
+        $lines[] = '------------------------------';
 
         return implode("\n", $lines);
     }
@@ -95,21 +178,59 @@ class OrderPrintService
     {
         $payload = $this->formatCustomerPayload($order, $isDuplicate);
         $exePath = storage_path('app/scripts/print_receipt.exe');
+        $scriptPath = storage_path('app/scripts/print_receipt.ps1');
+        $invoked = file_exists($exePath) ? $exePath : $scriptPath;
+        $exitCode = null;
+        $stderr = '';
+        $exceptionMessage = null;
+        $startedAt = microtime(true);
 
-        if (app()->runningUnitTests() || PHP_OS_FAMILY !== 'Windows' || ! file_exists($exePath)) {
+        if (app()->runningUnitTests() || PHP_OS_FAMILY !== 'Windows' || (! file_exists($exePath) && ! file_exists($scriptPath))) {
             $status = 'mock';
         } else {
-            $tmpFile = storage_path('app/tmp_cust_' . uniqid() . '.json');
+            $tmpFile = storage_path('app/tmp_cust_' . uniqid('', true) . '.json');
             file_put_contents($tmpFile, json_encode($payload, JSON_UNESCAPED_UNICODE));
-            $bgCmd = sprintf(
-                'start /B "" cmd /c "%s %s & del /q %s"',
-                escapeshellarg($exePath),
-                escapeshellarg($tmpFile),
-                escapeshellarg($tmpFile)
-            );
-            pclose(popen($bgCmd, 'r'));
-            $status = 'dispatched';
+
+            try {
+                if (file_exists($exePath)) {
+                    $process = new Process([$exePath, $tmpFile], null, $this->windowsProcessEnv());
+                } else {
+                    $process = new Process([
+                        $this->powerShellExecutable(),
+                        '-NoProfile',
+                        '-ExecutionPolicy',
+                        'Bypass',
+                        '-File',
+                        $scriptPath,
+                        '-JsonPath',
+                        $tmpFile,
+                    ], null, $this->windowsProcessEnv());
+                }
+                $process->setTimeout(15);
+                $process->run();
+                $exitCode = $process->getExitCode();
+                $stderr = $process->getErrorOutput() ?: $process->getOutput();
+                $status = $process->isSuccessful() ? 'dispatched' : 'failed';
+            } catch (\Throwable $e) {
+                $status = 'failed';
+                $exceptionMessage = $e->getMessage();
+            } finally {
+                if (file_exists($tmpFile)) {
+                    @unlink($tmpFile);
+                }
+            }
         }
+
+        $this->logPrintDiagnostic(
+            'customer',
+            $order,
+            $invoked,
+            $exitCode,
+            $stderr,
+            $exceptionMessage,
+            (microtime(true) - $startedAt) * 1000,
+            $status
+        );
 
         $order->increment('customer_print_count');
         $order->update(['customer_print_status' => $status]);
@@ -122,7 +243,7 @@ class OrderPrintService
             'user_id' => $actor?->id,
             'cash_session_id' => $order->cash_session_id,
             'status' => $status,
-            'printed_at' => now('Africa/Casablanca'),
+            'printed_at' => now(),
         ]);
 
         return $status;
@@ -132,23 +253,53 @@ class OrderPrintService
     {
         $text = $this->formatKitchenText($order, $isDuplicate);
         $scriptPath = storage_path('app/scripts/print_kitchen_text.ps1');
+        $exitCode = null;
+        $stderr = '';
+        $exceptionMessage = null;
+        $startedAt = microtime(true);
 
         if (app()->runningUnitTests() || PHP_OS_FAMILY !== 'Windows' || ! file_exists($scriptPath)) {
             $status = 'mock';
         } else {
-            $tmpFile = storage_path('app/tmp_kit_' . uniqid() . '.txt');
+            $tmpFile = storage_path('app/tmp_kit_' . uniqid('', true) . '.txt');
             file_put_contents($tmpFile, $text);
-            $cmd = sprintf(
-                'powershell -NoProfile -ExecutionPolicy Bypass -File %s -TextPath %s 2>&1',
-                escapeshellarg($scriptPath),
-                escapeshellarg($tmpFile)
-            );
-            exec($cmd, $output, $exitCode);
-            if (file_exists($tmpFile)) {
-                @unlink($tmpFile);
+
+            try {
+                $process = new Process([
+                    $this->powerShellExecutable(),
+                    '-NoProfile',
+                    '-ExecutionPolicy',
+                    'Bypass',
+                    '-File',
+                    $scriptPath,
+                    '-TextPath',
+                    $tmpFile,
+                ], null, $this->windowsProcessEnv());
+                $process->setTimeout(15);
+                $process->run();
+                $exitCode = $process->getExitCode();
+                $stderr = $process->getErrorOutput() ?: $process->getOutput();
+                $status = $process->isSuccessful() ? 'dispatched' : 'failed';
+            } catch (\Throwable $e) {
+                $status = 'failed';
+                $exceptionMessage = $e->getMessage();
+            } finally {
+                if (file_exists($tmpFile)) {
+                    @unlink($tmpFile);
+                }
             }
-            $status = $exitCode === 0 ? 'dispatched' : 'failed';
         }
+
+        $this->logPrintDiagnostic(
+            'kitchen',
+            $order,
+            $scriptPath,
+            $exitCode,
+            $stderr,
+            $exceptionMessage,
+            (microtime(true) - $startedAt) * 1000,
+            $status
+        );
 
         $order->increment('kitchen_print_count');
         $order->update(['kitchen_print_status' => $status]);
@@ -161,7 +312,7 @@ class OrderPrintService
             'user_id' => $actor?->id,
             'cash_session_id' => $order->cash_session_id,
             'status' => $status,
-            'printed_at' => now('Africa/Casablanca'),
+            'printed_at' => now(),
         ]);
 
         return $status;

@@ -96,6 +96,20 @@
                         <span class="mt-1 text-[10px] font-medium">{{ t('nav.stock') }}</span>
                     </button>
 
+                    <Link
+                        v-if="authUser?.role === 'admin'"
+                        href="/stock-management"
+                        :class="[
+                            'flex h-13 w-16 flex-col items-center justify-center rounded-xl px-1 text-center transition-colors',
+                            isActive('/stock-management')
+                                ? 'bg-green-600 text-white shadow-sm'
+                                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
+                        ]"
+                    >
+                        <Boxes class="h-4 w-4" />
+                        <span class="mt-0.5 text-[10px] leading-tight font-medium">Stock Initial</span>
+                    </Link>
+
                     <button
                         type="button"
                         @click="navigateProtected('/settings/profile')"
@@ -232,7 +246,7 @@ import LocaleSwitcher from '@/components/LocaleSwitcher.vue';
 import { useLocale } from '@/composables/useLocale';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { BarChart3, Delete, FileText, Gift, Lock, LogOut, Package, Power, Settings, ShoppingCart, TicketPercent, X } from 'lucide-vue-next';
+import { BarChart3, Boxes, Delete, FileText, Gift, Lock, LogOut, Package, Power, Settings, ShoppingCart, TicketPercent, X } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 const { t } = useLocale();
@@ -280,7 +294,7 @@ const logoutPos = async () => {
     try {
         await axios.post('/pos/logout');
     } finally {
-        router.visit('/customer-order');
+        router.visit('/customer-order', { preserveState: false });
     }
 };
 

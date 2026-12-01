@@ -19,6 +19,7 @@ Route::middleware(['pos.auth'])->group(function () {
     Route::post('/customer-order/{id}/reprint', [App\Http\Controllers\CustomerOrderController::class, 'reprint'])->name('customer.order.reprint');
     Route::post('/pos/shifts/open', [App\Http\Controllers\CashSessionController::class, 'open'])->name('pos.shifts.open');
     Route::post('/pos/shifts/close', [App\Http\Controllers\CashSessionController::class, 'close'])->name('pos.shifts.close');
+    Route::post('/pos/shifts/{id}/print-reports', [App\Http\Controllers\CashSessionController::class, 'printReports'])->name('pos.shifts.print-reports');
     Route::get('/customer-order/receipt/{id}', [App\Http\Controllers\CustomerOrderController::class, 'getReceipt'])->name('customer.order.receipt');
     Route::post('/customer-order/temporary-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getTemporaryReceipt'])->name('customer.order.temporary-receipt');
     Route::post('/customer-order/filtered-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getFilteredReceipt'])->name('customer.order.filtered-receipt');

@@ -162,4 +162,150 @@ class RecipeCustomizationService
             'effective_ingredients' => $effectiveTotal,
         ];
     }
+
+    /**
+     * Format structured, compact French kitchen ticket lines for a single order or complimentary item.
+     *
+     * @param  array<string, mixed>|null  $customizationsJson
+     * @return array<int, string>
+     */
+    public function formatKitchenItemLines(
+        int $quantity,
+        string $productName,
+        ?array $customizationsJson = null,
+        ?string $customizationSummary = null,
+        ?string $extraNotes = null
+    ): array {
+        $lines = [
+            '------------------------------',
+            "{$quantity} x " . mb_strtoupper(trim($productName)),
+            '------------------------------',
+        ];
+
+        $sansList = [];
+        $saucesList = [];
+        $supplementsList = [];
+        $notesList = [];
+
+        $json = is_array($customizationsJson) ? $customizationsJson : [];
+        $hasStructuredJson = ! empty($json['removed_ingredient_ids'])
+            || ! empty($json['remove_all_sauces'])
+            || ! empty($json['selected_sauce_ids'])
+            || ! empty($json['extra_cheddar'])
+            || ! empty($json['supplement_product_ids']);
+
+        if ($hasStructuredJson) {
+            if (! empty($json['removed_ingredient_ids'])) {
+                $ingNames = Ingredient::whereIn('id', $json['removed_ingredient_ids'])->pluck('name', 'id');
+                foreach ($json['removed_ingredient_ids'] as $rid) {
+                    if (isset($ingNames[$rid])) {
+                        $sansList[] = mb_strtoupper(trim((string) $ingNames[$rid]));
+                    }
+                }
+            }
+            if (! empty($json['remove_all_sauces'])) {
+                $sansList[] = 'TOUTES LES SAUCES';
+            }
+            if (! empty($json['selected_sauce_ids'])) {
+                $sauceNames = Ingredient::whereIn('id', $json['selected_sauce_ids'])->pluck('name', 'id');
+                foreach ($json['selected_sauce_ids'] as $sid) {
+                    if (isset($sauceNames[$sid])) {
+                        $saucesList[] = mb_strtoupper(trim(str_replace('Sauce ', '', (string) $sauceNames[$sid])));
+                    }
+                }
+            }
+            if (! empty($json['extra_cheddar'])) {
+                $supplementsList[] = "CHEDDAR x{$quantity}";
+            }
+            if (! empty($json['supplement_product_ids'])) {
+                $supProducts = Product::whereIn('id', $json['supplement_product_ids'])->get()->keyBy('id');
+                foreach ($json['supplement_product_ids'] as $spId) {
+                    if (isset($supProducts[$spId])) {
+                        $spName = $supProducts[$spId]->affichage_name ?: $supProducts[$spId]->name;
+                        $supplementsList[] = mb_strtoupper(trim($spName)) . " x{$quantity}";
+                    }
+                }
+            }
+        } elseif (! empty($customizationSummary)) {
+            foreach (preg_split('/\r?\n|•/', $customizationSummary) ?: [] as $rawPart) {
+                $part = mb_strtoupper(trim($rawPart));
+                if ($part === '') {
+                    continue;
+                }
+                if (str_starts_with($part, 'SANS ')) {
+                    $sansList[] = trim(substr($part, 5));
+                } elseif (str_starts_with($part, 'SAUCES CHOISIES:')) {
+                    foreach (explode(',', substr($part, 16)) as $s) {
+                        if (trim($s) !== '') {
+                            $saucesList[] = trim($s);
+                        }
+                    }
+                } elseif (str_starts_with($part, 'SAUCES:')) {
+                    foreach (explode(',', substr($part, 7)) as $s) {
+                        if (trim($s) !== '') {
+                            $saucesList[] = trim($s);
+                        }
+                    }
+                } elseif (str_starts_with($part, 'SUPPLÉMENT ')) {
+                    $supplementsList[] = trim(substr($part, 11)) . " x{$quantity}";
+                } else {
+                    $notesList[] = $part;
+                }
+            }
+        }
+
+        if (! empty($extraNotes)) {
+            $summaryUpper = mb_strtoupper(trim((string) $customizationSummary));
+            foreach (preg_split('/\r?\n/', $extraNotes) ?: [] as $noteLine) {
+                $trimmed = trim($noteLine);
+                if ($trimmed === '') {
+                    continue;
+                }
+                // Avoid duplicating lines already represented from customization_summary
+                if ($summaryUpper !== '' && str_contains($summaryUpper, mb_strtoupper($trimmed))) {
+                    continue;
+                }
+                $notesList[] = mb_strtoupper($trimmed);
+            }
+        }
+
+        $sansList = array_values(array_unique($sansList));
+        $saucesList = array_values(array_unique($saucesList));
+        $supplementsList = array_values(array_unique($supplementsList));
+        $notesList = array_values(array_unique($notesList));
+
+        if (! empty($sansList)) {
+            $lines[] = 'SANS :';
+            foreach ($sansList as $s) {
+                $lines[] = '  - ' . $s;
+            }
+            $lines[] = '';
+        }
+
+        if (! empty($saucesList)) {
+            $lines[] = 'SAUCES :';
+            foreach ($saucesList as $s) {
+                $lines[] = '  - ' . $s;
+            }
+            $lines[] = '';
+        }
+
+        if (! empty($supplementsList)) {
+            $lines[] = 'SUPPLÉMENTS :';
+            foreach ($supplementsList as $s) {
+                $lines[] = '  - ' . $s;
+            }
+            $lines[] = '';
+        }
+
+        if (! empty($notesList)) {
+            $lines[] = 'NOTES CUISINE :';
+            foreach ($notesList as $n) {
+                $lines[] = '  - ' . $n;
+            }
+            $lines[] = '';
+        }
+
+        return $lines;
+    }
 }

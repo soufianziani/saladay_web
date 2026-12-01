@@ -18,6 +18,7 @@ class Order extends Model
     protected $fillable = [
         'user_id',
         'cash_session_id',
+        'cash_register_id',
         'total',
         'discount',
         'mnt_recu',
@@ -29,6 +30,8 @@ class Order extends Model
         'customer_print_count',
         'kitchen_print_count',
         'client_request_id',
+        'local_display_time',
+        'daily_number',
         'cancelled_at',
         'cancelled_by_user_id',
         'cancellation_reason',
@@ -50,6 +53,11 @@ class Order extends Model
     public function cashSession(): BelongsTo
     {
         return $this->belongsTo(CashSession::class, 'cash_session_id');
+    }
+
+    public function cashRegister(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class, 'cash_register_id');
     }
 
     public function cancelledBy(): BelongsTo

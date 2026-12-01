@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CashRegister;
 use App\Models\CashSession;
 use App\Models\Category;
 use App\Models\Ingredient;
@@ -15,8 +16,10 @@ use App\Services\RecipeCustomizationService;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Symfony\Component\Process\Process;
 
 class CustomerOrderController extends Controller
 {
@@ -112,6 +115,19 @@ class CustomerOrderController extends Controller
             ->orderBy('id')
             ->get(['id', 'name', 'affichage_name', 'price']);
 
+        $hasRegistersTable = Schema::hasTable('cash_registers');
+        $cashRegisters = $hasRegistersTable
+            ? CashRegister::where('is_active', true)->orderBy('id')->get(['id', 'name', 'is_active'])
+            : collect();
+
+        $activeRegister = null;
+        if ($hasRegistersTable && $request->user()) {
+            $sessionRegId = $request->session()->get('pos_cash_register_id');
+            $activeRegister = $sessionRegId
+                ? CashRegister::where('id', $sessionRegId)->where('is_active', true)->first(['id', 'name', 'is_active'])
+                : $request->user()->cashRegister()->where('is_active', true)->first(['id', 'name', 'is_active']);
+        }
+
         return Inertia::render('CustomerOrder', [
             'categories' => $categories,
             'sauces' => Ingredient::where('is_sauce', true)->orderBy('id')->get(['id', 'name', 'slug']),
@@ -122,6 +138,18 @@ class CustomerOrderController extends Controller
                 ->whereNotNull('pin_hash')
                 ->orderBy('name')
                 ->get(['id', 'name', 'role']),
+            'cashRegisters' => $cashRegisters,
+            'activeCashRegister' => $activeRegister,
+            'openCashSession' => $request->user()
+                ? CashSession::where('user_id', $request->user()->id)
+                    ->where('status', CashSession::STATUS_OPEN)
+                    ->when(
+                        $activeRegister,
+                        fn ($q) => $q->where('cash_register_id', $activeRegister->id),
+                        fn ($q) => $q->whereNull('cash_register_id')
+                    )
+                    ->first()
+                : null,
         ]);
     }
 
@@ -159,7 +187,8 @@ class CustomerOrderController extends Controller
                 'items.*.quantity' => 'required|integer|min:1',
                 'mnt_recu' => 'required|numeric|min:0',
                 'discount' => 'sometimes|numeric|min:0',
-                'save_order' => 'sometimes|boolean'
+                'save_order' => 'sometimes|boolean',
+                'client_local_datetime' => 'nullable|date_format:Y-m-d H:i:s',
             ]);
 
 
@@ -240,12 +269,45 @@ class CustomerOrderController extends Controller
                 }
 
                 if ($saveOrder) {
+                    $actor = $request->user();
                     $editingOrderId = $request->input('editing_order_id');
-                    $activeSession = $request->user()
-                        ? CashSession::where('user_id', $request->user()->id)->where('status', CashSession::STATUS_OPEN)->first()
+                    $sessionRegId = $request->session()->get('pos_cash_register_id');
+                    $activeSession = $actor
+                        ? CashSession::where('user_id', $actor->id)
+                            ->where('status', CashSession::STATUS_OPEN)
+                            ->when(
+                                $sessionRegId,
+                                fn ($q) => $q->where('cash_register_id', $sessionRegId),
+                                fn ($q) => $q->whereNull('cash_register_id')
+                            )
+                            ->first()
                         : null;
 
-                    $orderData = DB::transaction(function () use ($editingOrderId, $finalTotal, $total, $discount, $mnt_recu, $items, $clientRequestId, $request, $activeSession) {
+                    if (config('pos.require_auth') && ! $activeSession) {
+                        return response()->json([
+                            'success' => false,
+                            'code' => 'CASH_SESSION_REQUIRED',
+                            'message' => 'Veuillez ouvrir votre caisse avant de valider une commande.',
+                        ], 422);
+                    }
+
+                    $frontendSessionId = $request->input('active_cash_session_id');
+                    $frontendRegisterId = $request->input('active_cash_register_id');
+                    if (
+                        ($frontendSessionId !== null && $activeSession && (int) $frontendSessionId !== (int) $activeSession->id)
+                        || ($frontendRegisterId !== null && $activeSession && (int) $frontendRegisterId !== (int) $activeSession->cash_register_id)
+                    ) {
+                        return response()->json([
+                            'success' => false,
+                            'code' => 'STALE_SESSION_CONTEXT',
+                            'message' => 'La session ou la caisse a changé. Veuillez recréer la commande sous la session active.',
+                        ], 422);
+                    }
+
+                    $dailyNumber = $editingOrderId ? $this->getDailyCounter()['seq'] : $this->incrementDailyCounter();
+                    $localDisplayTime = $validated['client_local_datetime'] ?? now()->format('Y-m-d H:i:s');
+
+                    $orderData = DB::transaction(function () use ($editingOrderId, $finalTotal, $total, $discount, $mnt_recu, $items, $clientRequestId, $request, $activeSession, $dailyNumber, $localDisplayTime) {
                         $order = $editingOrderId ? Order::lockForUpdate()->find($editingOrderId) : null;
 
                         if ($order) {
@@ -260,6 +322,7 @@ class CustomerOrderController extends Controller
                             $order = Order::create([
                                 'user_id' => $request->user()?->id,
                                 'cash_session_id' => $activeSession?->id,
+                                'cash_register_id' => $activeSession?->cash_register_id,
                                 'total' => $total,
                                 'discount' => $discount,
                                 'mnt_recu' => $mnt_recu,
@@ -267,8 +330,8 @@ class CustomerOrderController extends Controller
                                 'status' => 'complete',
                                 'prep_status' => 'pending_prep',
                                 'client_request_id' => $clientRequestId,
-                                'created_at' => now('Africa/Casablanca'),
-                                'updated_at' => now('Africa/Casablanca'),
+                                'local_display_time' => $localDisplayTime,
+                                'daily_number' => $dailyNumber,
                             ]);
                         }
 
@@ -292,6 +355,7 @@ class CustomerOrderController extends Controller
 
                     $printResult = $this->printer->printOrderDual($orderData, $request->user());
                 } else {
+                    $dailyNumber = $this->incrementDailyCounter();
                     $this->audit->log('order.test_mode_used', $request->user(), null, null, null, [
                         'total' => $finalTotal,
                         'items_count' => count($items),
@@ -317,8 +381,6 @@ class CustomerOrderController extends Controller
                         })
                     ];
                 }
-
-                $dailyNumber = $this->incrementDailyCounter();
 
                 return response()->json([
                     'success' => true,
@@ -488,52 +550,45 @@ class CustomerOrderController extends Controller
             'order_type' => 'nullable|string',
         ]);
 
-        $tmpFile = storage_path('app/tmp_receipt_' . uniqid() . '.json');
+        $tmpFile = storage_path('app/tmp_receipt_' . uniqid('', true) . '.json');
         $exePath = storage_path('app/scripts/print_receipt.exe');
 
         file_put_contents($tmpFile, json_encode($validated, JSON_UNESCAPED_UNICODE));
 
-        if (file_exists($exePath)) {
-            if (PHP_OS_FAMILY === 'Windows') {
-                $drawerExe = storage_path('app/scripts/open_drawer.exe');
-                if (file_exists($drawerExe)) {
-                    pclose(popen('start /B "" ' . escapeshellarg($drawerExe), 'r'));
+        $output = [];
+        $exitCode = 0;
+
+        try {
+            if (file_exists($exePath)) {
+                if (PHP_OS_FAMILY === 'Windows') {
+                    $drawerExe = storage_path('app/scripts/open_drawer.exe');
+                    if (file_exists($drawerExe)) {
+                        $drawerProc = new Process([$drawerExe]);
+                        $drawerProc->setTimeout(5);
+                        $drawerProc->run();
+                    }
                 }
-
-                $bgCmd = sprintf(
-                    'start /B "" cmd /c "%s %s & del /q %s"',
-                    escapeshellarg($exePath),
-                    escapeshellarg($tmpFile),
-                    escapeshellarg($tmpFile)
-                );
-                pclose(popen($bgCmd, 'r'));
-
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Receipt sent to printer',
+                $proc = new Process([$exePath, $tmpFile]);
+            } else {
+                $scriptPath = storage_path('app/scripts/print_receipt.ps1');
+                $proc = new Process([
+                    'powershell',
+                    '-NoProfile',
+                    '-ExecutionPolicy',
+                    'Bypass',
+                    '-File',
+                    $scriptPath,
+                    '-JsonPath',
+                    $tmpFile,
                 ]);
             }
-
-            try {
-                exec(sprintf('%s %s 2>&1', escapeshellarg($exePath), escapeshellarg($tmpFile)), $output, $exitCode);
-            } finally {
-                if (file_exists($tmpFile)) {
-                    @unlink($tmpFile);
-                }
-            }
-        } else {
-            $scriptPath = storage_path('app/scripts/print_receipt.ps1');
-            try {
-                $cmd = sprintf(
-                    'powershell -NoProfile -ExecutionPolicy Bypass -File %s -JsonPath %s 2>&1',
-                    escapeshellarg($scriptPath),
-                    escapeshellarg($tmpFile)
-                );
-                exec($cmd, $output, $exitCode);
-            } finally {
-                if (file_exists($tmpFile)) {
-                    @unlink($tmpFile);
-                }
+            $proc->setTimeout(15);
+            $proc->run();
+            $exitCode = $proc->getExitCode() ?? 1;
+            $output = [$proc->getErrorOutput() ?: $proc->getOutput()];
+        } finally {
+            if (file_exists($tmpFile)) {
+                @unlink($tmpFile);
             }
         }
 
@@ -552,7 +607,7 @@ class CustomerOrderController extends Controller
 
     public function recentOrders()
     {
-        $orders = Order::with('orderItems.product')
+        $orders = Order::with(['orderItems.product', 'cashSession:id,user_id,status'])
             ->whereDate('created_at', now()->toDateString())
             ->orderBy('created_at', 'desc')
             ->limit(25)

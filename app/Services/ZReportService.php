@@ -18,9 +18,11 @@ class ZReportService
      */
     public function buildEndOfServiceReports(CashSession $session): array
     {
-        $session->loadMissing('user');
+        $session->loadMissing(['user', 'cashRegister']);
         $cashierName = $session->user?->name ?? 'Caissier';
-        $closedAt = Carbon::parse($session->closed_at ?? now())->setTimezone('Africa/Casablanca');
+        $registerName = $session->cashRegister?->name ?? 'Caisse non attribuée';
+        $openedAt = Carbon::parse($session->opened_at ?? $session->created_at ?? now());
+        $closedAt = Carbon::parse($session->closed_at ?? now());
 
         $orders = Order::where('cash_session_id', $session->id)
             ->where('status', Order::STATUS_COMPLETED)
@@ -33,9 +35,11 @@ class ZReportService
         $salesReportText = implode("\n", [
             'SALADAY',
             'FIN DE CAISSE — CUSTOMER SALES',
+            'Caisse : ' . $registerName,
             'Caissier : ' . $cashierName,
             'Session #' . $session->id,
-            'Date : ' . $closedAt->format('d/m/Y H:i'),
+            'Ouverture : ' . $openedAt->format('d/m/Y H:i'),
+            'Clôture : ' . $closedAt->format('d/m/Y H:i'),
             '---------------------------',
             "Commandes payées : {$ordersCount}",
             'Total ventes : ' . number_format($salesTotal, 2, ',', ' ') . ' DH',
@@ -66,6 +70,7 @@ class ZReportService
         $mealLines = [
             'SALADAY',
             'FIN DE SERVICE — REPAS OFFERTS',
+            'Caisse : ' . $registerName,
             'Caissier : ' . $cashierName,
             'Session #' . $session->id,
             'Date : ' . $closedAt->format('d/m/Y H:i'),

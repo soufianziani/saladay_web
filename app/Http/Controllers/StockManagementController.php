@@ -6,6 +6,7 @@ use App\Models\Ingredient;
 use App\Models\StockMovement;
 use App\Services\StockService;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 class StockManagementController extends Controller
 {
@@ -41,8 +42,16 @@ class StockManagementController extends Controller
             ->limit(100)
             ->get();
 
-        return response()->json([
-            'success' => true,
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'ingredients' => $ingredients,
+                'alerts' => $alerts,
+                'movements' => $movements,
+            ]);
+        }
+
+        return Inertia::render('StockManagement', [
             'ingredients' => $ingredients,
             'alerts' => $alerts,
             'movements' => $movements,

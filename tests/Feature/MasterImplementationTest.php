@@ -221,8 +221,7 @@ class MasterImplementationTest extends TestCase
         $this->assertStringContainsString('BON DE CUISINE', $kitchenText);
         $this->assertStringContainsString('REPAS PERSONNEL', $kitchenText);
         $this->assertStringContainsString('PER-001', $kitchenText);
-        $this->assertStringContainsString('DATE : 29/11/2026', $kitchenText);
-        $this->assertStringContainsString('HEURE : 15:30', $kitchenText);
+        $this->assertStringContainsString('29/11/2026 — 15:30', $kitchenText);
         $this->assertStringContainsString('CAISSIER : ZACK ADMIN', $kitchenText);
         $this->assertStringContainsString('BÉNÉFICIAIRE : ZAKARIA', $kitchenText);
         $this->assertStringContainsString('1 x TACO POULET', $kitchenText);
@@ -260,7 +259,7 @@ class MasterImplementationTest extends TestCase
             ->postJson('/complimentary-meals/' . $res2->json('meal.id') . '/reprint')
             ->assertStatus(200)
             ->assertJsonPath('meal.kitchen_print_count', 2);
-        $this->assertStringContainsString('HEURE : 15:40', $reprintRes->json('kitchen_text'));
+        $this->assertStringContainsString('29/11/2026 — 15:40', $reprintRes->json('kitchen_text'));
         $this->assertNotNull(AuditLog::where('action', 'complimentary_meal.kitchen_reprinted')->first());
 
         // Atomic 1-time initial print guard: calling dispatchInitialKitchenPrint again on same meal is blocked!
@@ -282,7 +281,7 @@ class MasterImplementationTest extends TestCase
         $resNewShift->assertStatus(201)->assertJsonPath('meal.ticket_number', 'PER-001');
 
         // 6. Verify Z-Report isolation: financial sales_total stays 100.00
-        $zRes = $this->actingAs($admin)->getJson('/z-report?date=2026-11-29&cashier_user_id=' . $admin->id);
+        $zRes = $this->actingAs($admin)->getJson('/z-report?date=' . now()->toDateString() . '&cashier_user_id=' . $admin->id);
         $zRes->assertStatus(200)
             ->assertJsonPath('report.financial.sales_total', 100)
             ->assertJsonPath('report.complimentary_meals.collected_amount', 0)

@@ -130,6 +130,7 @@ class ComplimentaryMealController extends Controller
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.variant_notes' => 'nullable|string|max:255',
+            'items.*.customizations' => 'nullable|array',
         ]);
 
         $clientRequestId = $validated['client_request_id'] ?? null;

@@ -41,6 +41,9 @@ class Phase1SecurityTest extends TestCase
             'database/migrations/2026_11_29_000009_create_ingredients_and_recipes_tables.php',
             'database/migrations/2026_11_29_000010_create_stock_movements_and_print_logs_tables.php',
             'database/migrations/2026_11_29_000011_add_kitchen_print_status_to_complimentary_meals_table.php',
+            'database/migrations/2026_11_29_000012_add_local_display_time_to_orders_table.php',
+            'database/migrations/2026_11_29_000013_convert_ingredient_units_to_kg_l_pcs_and_french_categories.php',
+            'database/migrations/2026_11_29_000014_create_cash_registers_table.php',
         ];
 
         foreach ($migrations as $path) {

@@ -13,6 +13,7 @@ class CashSession extends Model
 
     protected $fillable = [
         'user_id',
+        'cash_register_id',
         'status',
         'opening_float',
         'closing_cash_counted',
@@ -34,6 +35,11 @@ class CashSession extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function cashRegister(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class);
     }
 
     public function orders(): HasMany

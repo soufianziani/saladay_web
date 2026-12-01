@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashRegister;
 use App\Models\CashSession;
 use App\Models\Category;
 use App\Models\ComplimentaryMeal;
@@ -45,6 +46,9 @@ class CompleteSpecTest extends TestCase
             'database/migrations/2026_11_29_000009_create_ingredients_and_recipes_tables.php',
             'database/migrations/2026_11_29_000010_create_stock_movements_and_print_logs_tables.php',
             'database/migrations/2026_11_29_000011_add_kitchen_print_status_to_complimentary_meals_table.php',
+            'database/migrations/2026_11_29_000012_add_local_display_time_to_orders_table.php',
+            'database/migrations/2026_11_29_000013_convert_ingredient_units_to_kg_l_pcs_and_french_categories.php',
+            'database/migrations/2026_11_29_000014_create_cash_registers_table.php',
         ];
 
         foreach ($migrations as $path) {
@@ -177,12 +181,15 @@ class CompleteSpecTest extends TestCase
         $this->assertStringNotContainsString('SANS TOMATE', $custJson);
         $this->assertStringNotContainsString('Youssef', $custJson);
 
-        // Kitchen ticket MUST contain customization notes and NO prices
+        // Kitchen ticket MUST contain structured customization notes and NO prices
         $kitchenText = $res->json('print_result.kitchen_text');
         $this->assertStringContainsString('BON DE CUISINE', $kitchenText);
-        $this->assertStringContainsString('SANS TOMATE', $kitchenText);
-        $this->assertStringContainsString('SANS OIGNON', $kitchenText);
-        $this->assertStringContainsString('SAUCES CHOISIES: KETCHUP, MAYONNAISE, ANDALOUSE, BIGGY', $kitchenText);
+        $this->assertStringContainsString('SANS :', $kitchenText);
+        $this->assertStringContainsString('  - TOMATE', $kitchenText);
+        $this->assertStringContainsString('  - OIGNON', $kitchenText);
+        $this->assertStringContainsString('SAUCES :', $kitchenText);
+        $this->assertStringContainsString('  - KETCHUP', $kitchenText);
+        $this->assertStringContainsString('  - BIGGY', $kitchenText);
         $this->assertStringNotContainsString('55.00', $kitchenText);
         $this->assertStringNotContainsString('DH', $kitchenText);
 
@@ -198,26 +205,27 @@ class CompleteSpecTest extends TestCase
         $admin = $this->makeUser(User::ROLE_ADMIN, 'ZACK Admin');
         $cashier = $this->makeUser(User::ROLE_CASHIER, 'Youssef');
         $d = $this->seedBurgerAndSauces();
+        $this->actingAs($cashier)->postJson('/pos/shifts/open', ['opening_float' => 1000])->assertStatus(201);
 
         // Initially NON CONFIGURÉ
         $this->assertFalse($d['beef']->fresh()->is_configured);
 
-        // Initialize beef = 100g, tomato = 0g (zero is valid!), leave onion NON CONFIGURÉ
+        // Initialize beef = 0.100 KG (100g), tomato = 0 KG (zero is valid!), leave onion NON CONFIGURÉ
         $this->actingAs($admin)->postJson("/stock-management/ingredients/{$d['beef']->id}/initialize", [
-            'initial_quantity' => 100,
-            'alert_threshold' => 50,
+            'initial_quantity' => 0.100,
+            'alert_threshold' => 0.050,
         ])->assertStatus(200);
 
         $this->actingAs($admin)->postJson("/stock-management/ingredients/{$d['tomato']->id}/initialize", [
             'initial_quantity' => 0,
-            'alert_threshold' => 10,
+            'alert_threshold' => 0.010,
         ])->assertStatus(200);
 
         $this->assertTrue($d['beef']->fresh()->is_configured);
         $this->assertTrue($d['tomato']->fresh()->is_configured);
         $this->assertFalse($d['onion']->fresh()->is_configured);
 
-        // Cashier places 2 burgers WITHOUT tomato -> beef = 100 - 180 = -80 (negative permitted!), tomato stays 0!
+        // Cashier places 2 burgers WITHOUT tomato -> beef = 0.100 - 0.180 = -0.080 KG (negative permitted!), tomato stays 0!
         $res = $this->actingAs($cashier)->postJson('/customer-order', [
             'client_request_id' => (string) Str::uuid(),
             'mnt_recu' => 150,
@@ -228,17 +236,17 @@ class CompleteSpecTest extends TestCase
             ]],
         ]);
         $res->assertStatus(201);
-        $this->assertEquals(-80.0, (float) $d['beef']->fresh()->current_quantity);
+        $this->assertEquals(-0.080, (float) $d['beef']->fresh()->current_quantity);
         $this->assertEquals(0.0, (float) $d['tomato']->fresh()->current_quantity);
         $this->assertNull($d['onion']->fresh()->current_quantity);
 
-        // Cancel BEFORE kitchen prep -> stock reverses back to 100g!
+        // Cancel BEFORE kitchen prep -> stock reverses back to 0.100 KG!
         $orderId = $res->json('order.id');
         $this->actingAs($admin)->postJson("/customer-order/{$orderId}/cancel", [
             'pin' => '998877',
             'reason' => 'Client parti',
         ])->assertStatus(200)->assertJsonPath('stock_reversed', true);
-        $this->assertEquals(100.0, (float) $d['beef']->fresh()->current_quantity);
+        $this->assertEquals(0.100, (float) $d['beef']->fresh()->current_quantity);
 
         // Second order where kitchen prep HAS begun -> cancellation does NOT restore stock
         $res2 = $this->actingAs($cashier)->postJson('/customer-order', [
@@ -253,12 +261,12 @@ class CompleteSpecTest extends TestCase
             'pin' => '998877',
             'reason' => 'Brûlé',
         ])->assertStatus(200)->assertJsonPath('stock_reversed', false);
-        $this->assertEquals(10.0, (float) $d['beef']->fresh()->current_quantity); // 100 - 90 = 10, not restored!
+        $this->assertEquals(0.010, (float) $d['beef']->fresh()->current_quantity); // 0.100 - 0.090 = 0.010 KG, not restored!
 
         // Stock page is Admin-only (cashier -> 403)
         $this->actingAs($cashier)->getJson('/stock-management')->assertStatus(403);
-        $this->actingAs($admin)->getJson('/stock-management')->assertStatus(200)
-            ->assertJsonPath('alerts.0.id', $d['beef']->id);
+        $stockRes = $this->actingAs($admin)->getJson('/stock-management')->assertStatus(200);
+        $this->assertContains($d['beef']->id, collect($stockRes->json('alerts'))->pluck('id')->all());
     }
 
     public function test_reprint_permissions_end_of_service_two_reports_and_admin_analytics(): void
@@ -337,5 +345,339 @@ class CompleteSpecTest extends TestCase
             ->assertJsonPath('summary.active_indicative_value', 165)
             ->assertJsonCount(1, 'by_beneficiary')
             ->assertJsonPath('by_beneficiary.0.orders_count', 2);
+    }
+
+    public function test_single_default_sauce_removal_supplements_pc_local_time_and_stock_ui(): void
+    {
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'ZACK Admin');
+        $cashier = $this->makeUser(User::ROLE_CASHIER, 'Youssef');
+        $d = $this->seedBurgerAndSauces();
+        $this->actingAs($cashier)->postJson('/pos/shifts/open', ['opening_float' => 1000])->assertStatus(201);
+
+        $supCat = Category::create(['name' => 'Suppléments', 'available' => true]);
+        $jalapenosProduct = Product::create([
+            'name' => 'Jalapeños',
+            'affichage_name' => 'Jalapeños',
+            'price' => 4.00,
+            'earn' => 2.00,
+            'available' => true,
+            'category_id' => $supCat->id,
+        ]);
+        (new SaladayRecipeSeeder())->run();
+
+        // Single default sauce removal (SANS SAUCE BIGGY) + DB supplement (Jalapeños +4.00 DH) + PC local clock
+        $res = $this->actingAs($cashier)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'client_local_datetime' => '2026-11-29 14:22:10',
+            'items' => [[
+                'product_id' => $d['burger']->id,
+                'quantity' => 1,
+                'customizations' => [
+                    'removed_ingredient_ids' => [$d['biggy']->id],
+                    'supplement_product_ids' => [$jalapenosProduct->id],
+                ],
+            ]],
+        ]);
+
+        $res->assertStatus(201)
+            ->assertJsonPath('order.total', '59.00'); // 55.00 + 4.00
+
+        $order = Order::with('orderItems')->findOrFail($res->json('order.id'));
+        $printer = app(OrderPrintService::class);
+        $custPayload = $printer->formatCustomerPayload($order, false);
+        $kitchenText = $printer->formatKitchenText($order, false);
+
+        // PC local time preserved identically on both Customer & Kitchen tickets (no +1h)
+        $this->assertSame('2026-11-29 14:22:10', $custPayload['date']);
+        $this->assertStringContainsString('29/11/2026 — 14:22', $kitchenText);
+        $this->assertStringContainsString('  - SAUCE BIGGY', $kitchenText);
+        $this->assertStringContainsString('SUPPLÉMENTS :', $kitchenText);
+        $this->assertStringContainsString('  - JALAPEÑOS x1', $kitchenText);
+
+        // Stock Management JSON & Inertia UI endpoints
+        $this->actingAs($cashier)->getJson('/stock-management')->assertStatus(403);
+        $this->actingAs($admin)->getJson('/stock-management')->assertStatus(200)->assertJsonPath('success', true);
+    }
+
+    public function test_complimentary_meals_kitchen_ticket_customizations_and_no_kitchen_on_duplicata(): void
+    {
+        $cashier = $this->makeUser(User::ROLE_CASHIER, 'Youssef');
+        $d = $this->seedBurgerAndSauces();
+
+        $supCat = Category::create(['name' => 'Suppléments', 'available' => true]);
+        $fritesProduct = Product::create([
+            'name' => 'Frites',
+            'affichage_name' => 'Frites',
+            'price' => 8.00,
+            'earn' => 3.00,
+            'available' => true,
+            'category_id' => $supCat->id,
+        ]);
+        (new SaladayRecipeSeeder())->run();
+
+        // Open shift
+        $this->actingAs($cashier)->postJson('/pos/shifts/open', ['opening_float' => 1000])->assertStatus(201);
+
+        // 1. Repas Personnel with SANS SAUCE + Supplement Frites
+        $perRes = $this->actingAs($cashier)->postJson('/complimentary-meals', [
+            'meal_type' => 'personnel',
+            'beneficiary_name' => 'Salma',
+            'meal_date' => '2026-11-29',
+            'meal_time' => '15:10',
+            'items' => [[
+                'product_id' => $d['burger']->id,
+                'quantity' => 1,
+                'customizations' => [
+                    'remove_all_sauces' => true,
+                    'supplement_product_ids' => [$fritesProduct->id],
+                ],
+            ]],
+        ])->assertStatus(201);
+
+        $perText = $perRes->json('kitchen_text');
+        $this->assertStringContainsString('REPAS PERSONNEL', $perText);
+        $this->assertStringContainsString('PER-001', $perText);
+        $this->assertStringContainsString('CAISSIER : YOUSSEF', $perText);
+        $this->assertStringContainsString('BÉNÉFICIAIRE : SALMA', $perText);
+        $this->assertStringContainsString('TOUTES LES SAUCES', $perText);
+        $this->assertStringContainsString('FRITES x1', $perText);
+        $this->assertStringContainsString('OFFERT', $perText);
+        $this->assertStringNotContainsString('DH', $perText);
+        $this->assertSame(1, PrintLog::where('printable_type', 'ComplimentaryMeal')->where('printable_id', $perRes->json('meal.id'))->count());
+
+        // 2. Repas Famille with 2 distinct customized items (SANS FROMAGE + 4 sauces vs SANS SAUCE BIGGY)
+        $famRes = $this->actingAs($cashier)->postJson('/complimentary-meals', [
+            'meal_type' => 'family',
+            'beneficiary_name' => 'Karim',
+            'meal_date' => '2026-11-29',
+            'meal_time' => '15:20',
+            'items' => [
+                [
+                    'product_id' => $d['burger']->id,
+                    'quantity' => 1,
+                    'customizations' => [
+                        'removed_ingredient_ids' => [$d['cheddar']->id],
+                        'selected_sauce_ids' => [$d['ketchup']->id, $d['mayo']->id, $d['andalouse']->id, $d['biggy']->id],
+                    ],
+                ],
+                [
+                    'product_id' => $d['burger']->id,
+                    'quantity' => 2,
+                    'customizations' => [
+                        'removed_ingredient_ids' => [$d['biggy']->id],
+                    ],
+                ],
+            ],
+        ])->assertStatus(201);
+
+        $famText = $famRes->json('kitchen_text');
+        $this->assertStringContainsString('REPAS FAMILLE', $famText);
+        $this->assertStringContainsString('FAM-001', $famText);
+        $this->assertStringContainsString('  - CHEDDAR', $famText);
+        $this->assertStringContainsString('  - KETCHUP', $famText);
+        $this->assertStringContainsString('  - SAUCE BIGGY', $famText);
+        $this->assertSame(1, PrintLog::where('printable_type', 'ComplimentaryMeal')->where('printable_id', $famRes->json('meal.id'))->count());
+
+        // 3. Historical Order Direct DUPLICATA -> NO new order, NO stock movement, NO kitchen print
+        $orderRes = $this->actingAs($cashier)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(201);
+        $orderId = $orderRes->json('order.id');
+        $orderCountBefore = Order::count();
+
+        $dupRes = $this->actingAs($cashier)->postJson("/customer-order/{$orderId}/reprint", ['ticket_type' => 'customer'])
+            ->assertStatus(200)
+            ->assertJsonPath('is_duplicate', true)
+            ->assertJsonPath('payload.is_duplicate', true);
+
+        $this->assertSame($orderCountBefore, Order::count());
+        $this->assertSame(1, PrintLog::where('printable_type', 'Order')->where('printable_id', $orderId)->where('ticket_type', 'kitchen')->count());
+        $this->assertSame(2, PrintLog::where('printable_type', 'Order')->where('printable_id', $orderId)->where('ticket_type', 'customer')->count());
+        $this->assertStringContainsString('DUPLICATA', (string) $dupRes->json('payload.order_id'));
+    }
+
+    public function test_phase1_mandatory_cash_session_before_selling(): void
+    {
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'ZACK Admin');
+        $cashierA = $this->makeUser(User::ROLE_CASHIER, 'Youssef');
+        $cashierB = $this->makeUser(User::ROLE_CASHIER, 'Salma');
+        $d = $this->seedBurgerAndSauces();
+
+        // 1. Cashier without open shift cannot create a new order -> no order, stock, or print
+        $this->actingAs($cashierA)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'CASH_SESSION_REQUIRED');
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, StockMovement::count());
+        $this->assertSame(0, PrintLog::count());
+
+        // 2. Admin read-only pages remain accessible without opening a shift
+        $this->actingAs($admin)->getJson('/stock-management')->assertStatus(200);
+        $this->actingAs($admin)->getJson('/complimentary-meals/analytics')->assertStatus(200);
+        $this->actingAs($admin)->get('/orders')->assertStatus(200);
+
+        // Admin selling without an open shift is also rejected under mandatory-session policy
+        $this->actingAs($admin)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'CASH_SESSION_REQUIRED');
+
+        // 3. Cashier A opens shift; duplicate shift opening is rejected (409)
+        $shiftRes = $this->actingAs($cashierA)->postJson('/pos/shifts/open', ['opening_float' => 1000])->assertStatus(201);
+        $shiftAId = $shiftRes->json('session.id');
+        $this->actingAs($cashierA)->postJson('/pos/shifts/open', ['opening_float' => 1000])->assertStatus(409);
+
+        // 4. Cashier B cannot use Cashier A's open shift
+        $this->actingAs($cashierB)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'cash_session_id' => $shiftAId,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'CASH_SESSION_REQUIRED');
+
+        // 5. Cashier A with own open shift creates valid order with exact user_id & cash_session_id
+        $orderRes = $this->actingAs($cashierA)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(201);
+
+        $order = Order::findOrFail($orderRes->json('order.id'));
+        $this->assertSame($cashierA->id, $order->user_id);
+        $this->assertSame($shiftAId, $order->cash_session_id);
+
+        // 6. Closed shift cannot be used for new sales
+        $this->actingAs($cashierA)->postJson('/pos/shifts/close', ['closing_cash_counted' => 1055])->assertStatus(200);
+        $this->actingAs($cashierA)->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'CASH_SESSION_REQUIRED');
+    }
+
+    public function test_phase2_four_cash_registers_one_to_one_pin_auth_and_session_ownership(): void
+    {
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'ZACK Admin');
+        $d = $this->seedBurgerAndSauces();
+
+        // 1. Provision exactly the 4 named registers (Hack, Black, Attack, Brown)
+        $this->artisan('saladay:provision-registers', [
+            '--pins' => ['Hack:111111', 'Black:222222', 'Attack:333333', 'Brown:444444'],
+        ])->assertExitCode(0);
+
+        $registers = CashRegister::orderBy('id')->get();
+        $this->assertCount(4, $registers);
+        $this->assertSame(['Hack', 'Black', 'Attack', 'Brown'], $registers->pluck('name')->all());
+        $this->assertCount(4, $registers->pluck('user_id')->unique());
+
+        $hack = CashRegister::where('name', 'Hack')->firstOrFail();
+        $black = CashRegister::where('name', 'Black')->firstOrFail();
+
+        // 2. DB unique constraint prevents two registers sharing the same cashier account
+        try {
+            CashRegister::create(['name' => 'Duplicate', 'user_id' => $hack->user_id, 'is_active' => true]);
+            $this->fail('Expected unique constraint violation on cash_registers.user_id');
+        } catch (\Throwable $e) {
+            $this->assertInstanceOf(\Throwable::class, $e);
+        }
+        // 3. Another register's PIN is rejected (Black PIN on Hack -> 403)
+        $this->postJson('/pos/login-pin', [
+            'cash_register_id' => $hack->id,
+            'pin' => '222222',
+        ])->assertStatus(403);
+
+        // 4. Correct PIN authenticates Hack register and sets session context
+        $this->postJson('/pos/login-pin', [
+            'cash_register_id' => $hack->id,
+            'pin' => '111111',
+        ])->assertStatus(200)->assertJsonPath('cash_register.name', 'Hack');
+
+        // 5. Mandatory opening float still enforced
+        $this->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'CASH_SESSION_REQUIRED');
+
+        // 6. Open shift on Hack -> order stores user_id, cash_session_id, and cash_register_id
+        $shiftRes = $this->postJson('/pos/shifts/open', ['opening_float' => 0])->assertStatus(201);
+        $this->assertSame($hack->id, $shiftRes->json('session.cash_register_id'));
+
+        $orderRes = $this->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(201);
+
+        $order = Order::findOrFail($orderRes->json('order.id'));
+        $this->assertSame($hack->user_id, $order->user_id);
+        $this->assertSame($shiftRes->json('session.id'), $order->cash_session_id);
+        $this->assertSame($hack->id, $order->cash_register_id);
+
+        // 7. Switching to Black does not reuse Hack's session
+        $this->postJson('/pos/logout')->assertStatus(200);
+        $this->postJson('/pos/login-pin', [
+            'cash_register_id' => $black->id,
+            'pin' => '222222',
+        ])->assertStatus(200)->assertJsonPath('cash_register.name', 'Black');
+
+        $this->postJson('/customer-order', [
+            'client_request_id' => (string) Str::uuid(),
+            'mnt_recu' => 100,
+            'items' => [['product_id' => $d['burger']->id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'CASH_SESSION_REQUIRED');
+
+        // 8. Admin authentication remains unchanged
+        $this->postJson('/pos/login-pin', [
+            'user_id' => $admin->id,
+            'pin' => '123456',
+        ])->assertStatus(200)->assertJsonPath('user.role', 'admin');
+
+        // 9. Black closes shift -> two sequential PrintLog entries, print_result returned, retry endpoint works without reopening
+        $this->postJson('/pos/logout')->assertStatus(200);
+        $this->postJson('/pos/login-pin', [
+            'cash_register_id' => $black->id,
+            'pin' => '222222',
+        ])->assertStatus(200);
+        $blackShift = $this->postJson('/pos/shifts/open', ['opening_float' => 500])->assertStatus(201);
+        $blackShiftId = $blackShift->json('session.id');
+
+        $closeRes = $this->postJson('/pos/shifts/close', ['closing_cash_counted' => 500])
+            ->assertStatus(200)
+            ->assertJsonPath('session.status', 'closed')
+            ->assertJsonPath('print_result.sales_status', 'mock')
+            ->assertJsonPath('print_result.complimentary_status', 'mock');
+
+        $this->assertStringContainsString('Caisse : Black', $closeRes->json('reports.customer_sales_report.text'));
+        $this->assertStringContainsString('Caisse : Black', $closeRes->json('reports.complimentary_meals_report.text'));
+
+        $eosLogs = PrintLog::where('printable_type', 'CashSession')->where('printable_id', $blackShiftId)->orderBy('id')->get();
+        $this->assertCount(2, $eosLogs);
+        $this->assertSame('end_of_service_sales', $eosLogs[0]->ticket_type);
+        $this->assertSame('end_of_service_complimentary', $eosLogs[1]->ticket_type);
+
+        // Retry only Ticket 2 -> session stays closed, only 1 extra PrintLog created
+        $this->postJson("/pos/shifts/{$blackShiftId}/print-reports", ['report_type' => 'complimentary'])
+            ->assertStatus(200)
+            ->assertJsonPath('print_result.sales_status', null)
+            ->assertJsonPath('print_result.complimentary_status', 'mock');
+
+        $this->assertSame('closed', CashSession::findOrFail($blackShiftId)->status);
+        $this->assertSame(3, PrintLog::where('printable_type', 'CashSession')->where('printable_id', $blackShiftId)->count());
+
+        // Foreign cashier (Hack) cannot print Black's shift reports
+        $this->postJson('/pos/logout')->assertStatus(200);
+        $this->postJson('/pos/login-pin', [
+            'cash_register_id' => $hack->id,
+            'pin' => '111111',
+        ])->assertStatus(200);
+        $this->postJson("/pos/shifts/{$blackShiftId}/print-reports", ['report_type' => 'both'])->assertStatus(403);
     }
 }

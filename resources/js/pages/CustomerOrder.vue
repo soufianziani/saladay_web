@@ -445,6 +445,20 @@
                                 </button>
                                 <button
                                     type="button"
+                                    @click="showShiftModal = true"
+                                    :class="[
+                                        'flex h-7 items-center space-x-1 rounded-lg border px-2 text-[11px] font-bold transition-colors',
+                                        openCashSession
+                                            ? 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100'
+                                            : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100',
+                                    ]"
+                                    title="Session de caisse"
+                                >
+                                    <span :class="['h-2 w-2 rounded-full', openCashSession ? 'bg-green-500' : 'bg-amber-500']"></span>
+                                    <span>{{ activeCashRegister ? activeCashRegister.name : (openCashSession ? 'Shift' : 'Ouvrir') }}</span>
+                                </button>
+                                <button
+                                    type="button"
                                     @click="openPinModal('recent_orders')"
                                     class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
                                     :title="t('pos.recentOrders')"
@@ -569,10 +583,15 @@
                                             v-if="(item.product.recipes?.length ?? 0) > 0"
                                             type="button"
                                             @click="openCustomizeItem(item)"
-                                            class="shrink-0 rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-[10px] font-bold text-gray-600 hover:border-green-400 hover:text-green-700"
+                                            :class="[
+                                                'flex h-8 shrink-0 items-center justify-center rounded-lg border px-2 text-[11px] font-bold transition-colors',
+                                                item.summary
+                                                    ? 'border-amber-400 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                                    : 'border-green-200 bg-green-50 text-green-700 hover:border-green-400 hover:bg-green-100',
+                                            ]"
                                             title="Personnaliser"
                                         >
-                                            <SlidersHorizontal class="h-3.5 w-3.5" />
+                                            <SlidersHorizontal class="h-4 w-4" />
                                         </button>
                                     </div>
 
@@ -819,6 +838,21 @@
                                 </span>
                             </div>
 
+                            <!-- Mandatory Shift Warning -->
+                            <div
+                                v-if="needsOpenShift"
+                                class="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800"
+                            >
+                                <span>Veuillez ouvrir votre caisse avant de valider une commande.</span>
+                                <button
+                                    type="button"
+                                    @click="showShiftModal = true"
+                                    class="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-700"
+                                >
+                                    Ouvrir
+                                </button>
+                            </div>
+
                             <!-- Complete Order Button -->
                             <button
                                 type="button"
@@ -876,6 +910,14 @@
                             <div class="flex justify-between text-green-600">
                                 <span>{{ t('pos.change') }}</span>
                                 <span class="font-medium">{{ formatPrice(orderDetails?.mnt_rendu) }}</span>
+                            </div>
+                            <div v-if="lastPrintResult" class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-2 text-xs">
+                                <span :class="lastPrintResult.customer_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
+                                    Ticket Client : {{ lastPrintResult.customer_status }}
+                                </span>
+                                <span :class="lastPrintResult.kitchen_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
+                                    Bon Cuisine : {{ lastPrintResult.kitchen_status }}
+                                </span>
                             </div>
                         </div>
                         <div class="mt-6 grid grid-cols-3 gap-2.5">
@@ -1058,38 +1100,68 @@
                         class="rounded-xl border border-gray-100 bg-gray-50 p-3"
                     >
                         <div class="mb-1 flex items-center justify-between">
-                            <span class="text-xs font-bold text-gray-900">{{ t('pos.orderNumber') }}{{ ord.id }}</span>
+                            <span class="text-xs font-bold text-gray-900">{{ t('pos.orderNumber') }}{{ ord.daily_number || ord.id }}</span>
                             <span class="text-xs font-extrabold text-green-600">{{ formatPrice(ord.total) }}</span>
                         </div>
                         <p class="mb-2 truncate text-[11px] text-gray-500">
                             {{ (ord.order_items || ord.orderItems || []).map((i: any) => `${i.quantity}x ${i.product?.name}`).join(', ') }}
                         </p>
-                        <button
-                            type="button"
-                            @click="reopenCompletedOrder(ord)"
-                            class="w-full rounded-lg bg-blue-600 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
-                        >
-                            Modifier & Ajouter des produits
-                        </button>
+                        <div class="flex gap-1.5">
+                            <button
+                                v-if="canReprintCustomerOrder(ord)"
+                                type="button"
+                                @click="reprintOrderTicket(ord.id, 'customer')"
+                                class="flex-1 rounded-lg bg-green-600 py-2 text-xs font-bold text-white hover:bg-green-700"
+                            >
+                                Imprimer DUPLICATA
+                            </button>
+                            <span
+                                v-else
+                                class="flex-1 rounded-lg border border-gray-200 bg-gray-100 py-1.5 text-center text-[11px] font-semibold text-gray-500"
+                            >
+                                Session clôturée (Admin requis)
+                            </span>
+                            <button
+                                v-if="activeUser?.role === 'admin'"
+                                type="button"
+                                @click="reprintOrderTicket(ord.id, 'kitchen')"
+                                class="flex-1 rounded-lg border border-amber-200 bg-amber-50 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                            >
+                                Bon Cuisine (DUPLICATA)
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Employee Personal PIN Login Modal -->
+        <!-- Register / Employee Personal PIN Login Modal -->
         <div v-if="showEmployeeLoginModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div
                 class="fixed inset-0 bg-black/50 backdrop-blur-xs"
                 @click="!mustLoginBeforePos && closeEmployeeLoginModal()"
             ></div>
-            <div class="relative z-10 w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl">
+            <div
+                :class="[
+                    'relative z-10 w-full rounded-3xl bg-white p-5 shadow-2xl transition-all',
+                    !selectedRegister && !selectedEmployee && cashRegistersList.length > 0 ? 'max-w-xl' : 'max-w-sm',
+                ]"
+            >
                 <div class="mb-4 flex items-center justify-between">
                     <div class="flex items-center space-x-2">
                         <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-green-50 text-green-600">
                             <UserCheck class="h-4 w-4" />
                         </div>
                         <h3 class="text-base font-bold text-gray-900">
-                            {{ selectedEmployee ? `PIN : ${selectedEmployee.name}` : t('auth.pinTitle') }}
+                            {{
+                                selectedRegister
+                                    ? `Saisir le code PIN — ${selectedRegister.name}`
+                                    : selectedEmployee
+                                      ? `PIN : ${selectedEmployee.name}`
+                                      : cashRegistersList.length > 0
+                                        ? 'Sélectionner une caisse'
+                                        : t('auth.pinTitle')
+                            }}
                         </h3>
                     </div>
                     <div class="flex items-center space-x-2">
@@ -1105,8 +1177,40 @@
                     </div>
                 </div>
 
-                <!-- Step 1: Select Employee -->
-                <div v-if="!selectedEmployee" class="max-h-72 space-y-2 overflow-y-auto">
+                <!-- Step 1A: 4 Dedicated Cash Registers (Hack, Black, Attack, Brown) -->
+                <div v-if="!selectedRegister && !selectedEmployee && cashRegistersList.length > 0" class="space-y-4">
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <button
+                            v-for="reg in cashRegistersList"
+                            :key="reg.id"
+                            type="button"
+                            @click="selectRegisterForLogin(reg)"
+                            class="group flex h-28 flex-col items-center justify-center rounded-2xl border-2 border-gray-200 bg-white p-3 text-center shadow-xs transition-all hover:-translate-y-0.5 hover:border-green-600 hover:bg-green-50/60"
+                        >
+                            <span class="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-green-600 text-sm font-extrabold text-white shadow-xs">
+                                {{ reg.name.slice(0, 1).toUpperCase() }}
+                            </span>
+                            <span class="text-sm font-extrabold text-gray-900">{{ reg.name }}</span>
+                        </button>
+                    </div>
+                    <div v-if="adminEmployeesList.length > 0" class="border-t border-gray-100 pt-3">
+                        <p class="mb-2 text-[11px] font-bold text-gray-400 uppercase">Accès Administrateur</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-for="adm in adminEmployeesList"
+                                :key="adm.id"
+                                type="button"
+                                @click="selectEmployeeForLogin(adm)"
+                                class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-green-500 hover:bg-green-50"
+                            >
+                                {{ adm.name }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 1B: Fallback Employee List (if no cash_registers provisioned yet) -->
+                <div v-else-if="!selectedRegister && !selectedEmployee" class="max-h-72 space-y-2 overflow-y-auto">
                     <p v-if="posEmployeesList.length === 0" class="py-6 text-center text-xs text-gray-500">
                         {{ t('auth.noEmployees') }}
                     </p>
@@ -1128,10 +1232,10 @@
                 <div v-else>
                     <button
                         type="button"
-                        @click="selectedEmployee = null; employeePinInput = ''; employeePinError = ''"
+                        @click="selectedRegister = null; selectedEmployee = null; employeePinInput = ''; employeePinError = ''"
                         class="mb-2 text-xs font-semibold text-green-700 hover:underline"
                     >
-                        ← {{ t('nav.switchEmployee') }}
+                        ← {{ cashRegistersList.length > 0 ? 'Changer de caisse' : t('nav.switchEmployee') }}
                     </button>
 
                     <div class="mb-3 flex justify-center space-x-2 py-2">
@@ -1392,9 +1496,150 @@
             :open="showCustomizeModal"
             :product="customizingItem?.product ?? null"
             :sauces="saucesList"
+            :supplements="supplementsList"
+            :initial-customization="customizingItem?.customizations ?? null"
             @close="showCustomizeModal = false"
             @confirm="applyItemCustomization"
         />
+
+        <!-- Cashier Shift Open / Close & Two End-of-Service Reports Modal -->
+        <div
+            v-if="showShiftModal"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            @keydown.esc.prevent
+        >
+            <div class="fixed inset-0 bg-black/55 backdrop-blur-xs" @click="!needsOpenShift && !endOfServiceReports && (showShiftModal = false)"></div>
+            <div class="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+                <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+                    <h3 class="text-base font-extrabold text-gray-900">
+                        {{ endOfServiceReports ? 'Rapports de Fin de Service' : openCashSession ? `Session Ouverte #${openCashSession.id}` : 'Ouvrir Session de Caisse' }}
+                    </h3>
+                    <button
+                        v-if="!needsOpenShift && !endOfServiceReports"
+                        type="button"
+                        @click="showShiftModal = false"
+                        class="rounded-full p-1.5 text-gray-400 hover:bg-gray-100"
+                    >
+                        <X class="h-5 w-5" />
+                    </button>
+                </div>
+
+                <div class="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
+                    <template v-if="endOfServiceReports">
+                        <div v-if="endOfServicePrintResult" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs">
+                            <span :class="endOfServicePrintResult.sales_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
+                                Ticket 1 (Fin de Caisse) : {{ endOfServicePrintResult.sales_status || '—' }}
+                            </span>
+                            <span :class="endOfServicePrintResult.complimentary_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
+                                Ticket 2 (Repas Offerts) : {{ endOfServicePrintResult.complimentary_status || '—' }}
+                            </span>
+                        </div>
+                        <p
+                            v-if="endOfServicePrintResult?.sales_error || endOfServicePrintResult?.complimentary_error"
+                            class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                        >
+                            {{ endOfServicePrintResult.sales_error || endOfServicePrintResult.complimentary_error }}
+                        </p>
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <div class="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                                <h4 class="mb-2 text-xs font-extrabold text-gray-700 uppercase">1. FIN DE CAISSE — CUSTOMER SALES</h4>
+                                <pre class="whitespace-pre-wrap font-mono text-[11px] text-gray-800">{{ endOfServiceReports.customer_sales_report?.text }}</pre>
+                            </div>
+                            <div class="rounded-2xl border border-green-200 bg-green-50/50 p-4">
+                                <h4 class="mb-2 text-xs font-extrabold text-green-800 uppercase">2. FIN DE SERVICE — REPAS OFFERTS</h4>
+                                <pre class="whitespace-pre-wrap font-mono text-[11px] text-gray-800">{{ endOfServiceReports.complimentary_meals_report?.text }}</pre>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <button
+                                type="button"
+                                :disabled="printingReportBusy"
+                                @click="printClosedShiftReports('sales')"
+                                class="rounded-xl border border-gray-200 bg-white py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                                Imprimer Fin de Caisse
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="printingReportBusy"
+                                @click="printClosedShiftReports('complimentary')"
+                                class="rounded-xl border border-gray-200 bg-white py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                                Imprimer Repas Personnel & Famille
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="printingReportBusy"
+                                @click="printClosedShiftReports('both')"
+                                class="rounded-xl border border-blue-200 bg-blue-50 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                            >
+                                Imprimer les 2 tickets
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="shiftBusy"
+                            @click="finishShiftClosureAndLogout"
+                            class="w-full rounded-xl bg-green-600 py-2.5 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50"
+                        >
+                            Fermer
+                        </button>
+                    </template>
+
+                    <template v-else-if="!openCashSession">
+                        <p v-if="needsOpenShift" class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-800">
+                            Veuillez ouvrir votre caisse avant de valider une commande.
+                        </p>
+                        <p v-if="shiftError" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+                            {{ shiftError }}
+                        </p>
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-gray-700">Fond de caisse initial (DH)</label>
+                            <input
+                                v-model="shiftFloatInput"
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                placeholder="Saisir le montant réel (ex: 1000)"
+                                class="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm font-bold focus:border-green-500 focus:outline-none"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="shiftBusy"
+                            @click="openCashShift"
+                            class="w-full rounded-xl bg-green-600 py-2.5 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50"
+                        >
+                            {{ shiftBusy ? '...' : 'Ouvrir la session' }}
+                        </button>
+                    </template>
+
+                    <template v-else>
+                        <div class="rounded-xl bg-gray-50 p-3 text-xs text-gray-700">
+                            Fond initial : <strong>{{ Number(openCashSession.opening_float).toFixed(2) }} DH</strong>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-gray-700">Montant compté en caisse (DH)</label>
+                            <input
+                                v-model.number="shiftClosingCounted"
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                class="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm font-bold focus:border-green-500 focus:outline-none"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="shiftBusy"
+                            @click="closeCashShift"
+                            class="w-full rounded-xl bg-red-600 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                            {{ shiftBusy ? '...' : 'Clôturer la session & Générer les 2 rapports' }}
+                        </button>
+                    </template>
+                </div>
+            </div>
+        </div>
 
         <!-- Error Alert -->
         <div v-if="errorMessage" class="fixed right-4 bottom-4 z-50 rounded-xl border-l-4 border-red-500 bg-red-50 p-4 shadow-md">
@@ -1448,7 +1693,7 @@ import {
     UtensilsCrossed,
     X,
 } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 axios.defaults.withCredentials = true;
@@ -1479,6 +1724,7 @@ interface CartItem {
         remove_all_sauces: boolean;
         selected_sauce_ids: number[];
         extra_cheddar: boolean;
+        supplement_product_ids?: number[];
     };
     extra_price?: number;
     summary?: string;
@@ -1514,13 +1760,36 @@ interface PosEmployee {
     role: string;
 }
 
+interface CashRegisterItem {
+    id: number;
+    name: string;
+    is_active: boolean;
+}
+
 const props = defineProps<{
     categories: Category[];
     sauces?: { id: number; name: string; slug: string }[];
+    supplements?: { id: number; name: string; affichage_name?: string; price: number }[];
     dailyOrderNumber?: number;
     posEmployees?: PosEmployee[];
+    cashRegisters?: CashRegisterItem[];
+    activeCashRegister?: CashRegisterItem | null;
+    openCashSession?: { id: number; user_id: number; cash_register_id?: number | null; status: string; opening_float: number | string } | null;
 }>();
 const saucesList = computed(() => props.sauces ?? []);
+const supplementsList = computed(() => props.supplements ?? []);
+const cashRegistersList = computed(() => props.cashRegisters ?? []);
+const activeCashRegister = ref<CashRegisterItem | null>(props.activeCashRegister ?? null);
+const openCashSession = ref(props.openCashSession ?? null);
+const showShiftModal = ref(false);
+const shiftFloatInput = ref<string>('');
+const shiftClosingCounted = ref(0);
+const shiftBusy = ref(false);
+const shiftError = ref('');
+const endOfServiceReports = ref<any | null>(null);
+const endOfServicePrintResult = ref<any | null>(null);
+const closedSessionId = ref<number | null>(null);
+const printingReportBusy = ref(false);
 const showCustomizeModal = ref(false);
 const customizingItem = ref<CartItem | null>(null);
 
@@ -1528,10 +1797,37 @@ const page = usePage();
 const activeUser = computed(() => (page.props.auth as any)?.user ?? null);
 const requirePosAuth = computed(() => Boolean((page.props.pos as any)?.require_auth));
 const mustLoginBeforePos = computed(() => requirePosAuth.value && !activeUser.value);
+const needsOpenShift = computed(() => Boolean(requirePosAuth.value && activeUser.value && !openCashSession.value));
+
+watch(
+    () => props.openCashSession,
+    (val) => {
+        openCashSession.value = val ?? null;
+    },
+);
+
+watch(
+    [() => activeUser.value?.id, () => openCashSession.value, () => requirePosAuth.value],
+    ([userId, session, reqAuth]) => {
+        if (reqAuth && userId && !session && !endOfServiceReports.value) {
+            showShiftModal.value = true;
+        }
+    },
+    { immediate: true },
+);
 const posEmployeesList = ref<PosEmployee[]>(props.posEmployees || []);
+const adminEmployeesList = computed(() => posEmployeesList.value.filter((e) => e.role === 'admin'));
 const { t, locale } = useLocale();
 const showEmployeeLoginModal = ref<boolean>(mustLoginBeforePos.value);
+const selectedRegister = ref<CashRegisterItem | null>(null);
 const selectedEmployee = ref<PosEmployee | null>(null);
+
+watch(
+    () => props.activeCashRegister,
+    (val) => {
+        activeCashRegister.value = val ?? null;
+    },
+);
 const employeePinInput = ref<string>('');
 const employeePinError = ref<string>('');
 const pendingClientRequestId = ref<string | null>(null);
@@ -1546,6 +1842,7 @@ const categoriesScrollRef = ref<HTMLElement | null>(null);
 const cart = ref<CartItem[]>([]);
 const amountReceived = ref<number>(0);
 const showSuccessModal = ref<boolean>(false);
+const lastPrintResult = ref<{ customer_status: string; kitchen_status: string } | null>(null);
 const showCartModal = ref<boolean>(false);
 const showNumpadSheet = ref<boolean>(false);
 const numpadInput = ref<string>('');
@@ -1648,7 +1945,7 @@ const total = computed(() => subtotal.value - discountAmount.value);
 
 const change = computed(() => amountReceived.value - total.value);
 
-const canSubmitOrder = computed(() => cart.value.length > 0 && amountReceived.value >= total.value);
+const canSubmitOrder = computed(() => cart.value.length > 0 && amountReceived.value >= total.value && !needsOpenShift.value);
 
 const activeDiscountType = computed(() => {
     if (canziDiscount.value) return `Canzi (${canziDiscountPercentage.value}%)`;
@@ -1803,11 +2100,119 @@ const openCustomizeItem = (item: CartItem) => {
     showCustomizeModal.value = true;
 };
 
+const openCashShift = async () => {
+    shiftError.value = '';
+    const raw = String(shiftFloatInput.value ?? '').trim();
+    const amount = Number(raw);
+    if (raw === '' || Number.isNaN(amount) || amount < 0) {
+        shiftError.value = 'Veuillez saisir un fond de caisse valide (0 ou plus).';
+        return;
+    }
+
+    shiftBusy.value = true;
+    try {
+        const res = await axios.post('/pos/shifts/open', { opening_float: amount });
+        if (res.data?.success) {
+            openCashSession.value = res.data.session;
+            shiftFloatInput.value = '';
+            shiftError.value = '';
+            showShiftModal.value = false;
+        } else {
+            shiftError.value = res.data?.message || 'Erreur ouverture de caisse';
+        }
+    } catch (e: any) {
+        shiftError.value = e.response?.data?.message || 'Erreur ouverture de caisse';
+    } finally {
+        shiftBusy.value = false;
+    }
+};
+
+const closeCashShift = async () => {
+    shiftBusy.value = true;
+    try {
+        const res = await axios.post('/pos/shifts/close', { closing_cash_counted: shiftClosingCounted.value });
+        if (res.data?.success) {
+            closedSessionId.value = res.data.session?.id ?? null;
+            openCashSession.value = null;
+            endOfServiceReports.value = res.data.reports;
+            endOfServicePrintResult.value = res.data.print_result ?? null;
+            if (res.data.print_result?.sales_status === 'failed' || res.data.print_result?.complimentary_status === 'failed') {
+                showError('Session clôturée, mais un ticket de fin de service n\'a pas pu être imprimé.');
+            }
+        }
+    } catch (e: any) {
+        showError(e.response?.data?.message || 'Erreur clôture de caisse');
+    } finally {
+        shiftBusy.value = false;
+    }
+};
+
+const printClosedShiftReports = async (reportType: 'sales' | 'complimentary' | 'both') => {
+    if (!closedSessionId.value || printingReportBusy.value) return;
+    printingReportBusy.value = true;
+    try {
+        const res = await axios.post(`/pos/shifts/${closedSessionId.value}/print-reports`, { report_type: reportType });
+        if (res.data?.success && res.data.print_result) {
+            endOfServicePrintResult.value = {
+                ...(endOfServicePrintResult.value ?? {}),
+                ...Object.fromEntries(
+                    Object.entries(res.data.print_result).filter(([, v]) => v !== null),
+                ),
+            };
+        }
+    } catch (e: any) {
+        showError(e.response?.data?.message || 'Erreur impression rapport');
+    } finally {
+        printingReportBusy.value = false;
+    }
+};
+
+const finishShiftClosureAndLogout = async () => {
+    shiftBusy.value = true;
+    try {
+        await axios.post('/pos/logout');
+    } catch {
+        // Proceed to reset frontend POS state and return to register selection
+    } finally {
+        openCashSession.value = null;
+        activeCashRegister.value = null;
+        cart.value = [];
+        amountReceived.value = 0;
+        endOfServiceReports.value = null;
+        endOfServicePrintResult.value = null;
+        closedSessionId.value = null;
+        showShiftModal.value = false;
+        selectedRegister.value = null;
+        selectedEmployee.value = null;
+        shiftBusy.value = false;
+        router.visit('/customer-order');
+    }
+};
+
+const canReprintCustomerOrder = (ord: any) => {
+    if (activeUser.value?.role === 'admin') return true;
+    return Boolean(openCashSession.value && ord.cash_session_id === openCashSession.value.id);
+};
+
+const reprintOrderTicket = async (orderId: number, ticketType: 'customer' | 'kitchen') => {
+    try {
+        const res = await axios.post(`/customer-order/${orderId}/reprint`, { ticket_type: ticketType });
+        if (res.data?.success) {
+            showRecentOrdersModal.value = false;
+        } else {
+            showError(res.data?.message || 'Échec réimpression');
+        }
+    } catch (e: any) {
+        showError(e.response?.data?.message || 'Réimpression non autorisée');
+    }
+};
+
 const applyItemCustomization = (payload: {
     removed_ingredient_ids: number[];
     remove_all_sauces: boolean;
     selected_sauce_ids: number[];
     extra_cheddar: boolean;
+    supplement_product_ids: number[];
     extra_price: number;
     summary: string;
 }) => {
@@ -1817,6 +2222,7 @@ const applyItemCustomization = (payload: {
         remove_all_sauces: payload.remove_all_sauces,
         selected_sauce_ids: payload.selected_sauce_ids,
         extra_cheddar: payload.extra_cheddar,
+        supplement_product_ids: payload.supplement_product_ids,
     };
     customizingItem.value.extra_price = payload.extra_price;
     customizingItem.value.summary = payload.summary;
@@ -1851,6 +2257,12 @@ const generateClientRequestId = (): string => {
     return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 };
 
+const getPcLocalDateTimeString = (): string => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+};
+
 const submitOrder = async () => {
     if (!canSubmitOrder.value || processing.value) return;
 
@@ -1872,11 +2284,12 @@ const submitOrder = async () => {
         save_order: saveOrder.value,
         editing_order_id: editingOrderId.value,
         client_request_id: pendingClientRequestId.value,
+        client_local_datetime: getPcLocalDateTimeString(),
     };
 
     try {
         processing.value = true;
-        const response = await axios.post('/customer-order', payload, { timeout: 10000 });
+        const response = await axios.post('/customer-order', payload, { timeout: 25000 });
 
         if (response.data.success) {
             if (typeof response.data.daily_number === 'number') {
@@ -1886,6 +2299,12 @@ const submitOrder = async () => {
                 ...response.data.order,
                 daily_number: response.data.daily_number ?? currentDailySeq.value,
             };
+            lastPrintResult.value = response.data.print_result ?? null;
+            if (lastPrintResult.value?.kitchen_status === 'failed') {
+                showError('Ticket client envoyé, mais échec impression Bon de Cuisine (vérifiez l\'imprimante).');
+            } else if (lastPrintResult.value?.customer_status === 'failed') {
+                showError('Commande enregistrée, mais échec impression Ticket Client.');
+            }
             pendingClientRequestId.value = null;
             showSuccessModal.value = true;
         } else {
@@ -1893,6 +2312,10 @@ const submitOrder = async () => {
         }
     } catch (error: any) {
         console.error('Order submission error:', error);
+        if (error.response?.data?.code === 'CASH_SESSION_REQUIRED') {
+            openCashSession.value = null;
+            showShiftModal.value = true;
+        }
         const msg =
             error.code === 'ECONNABORTED'
                 ? 'Délai réseau dépassé. Vous pouvez réessayer sans risque de doublon.'
@@ -1905,6 +2328,7 @@ const submitOrder = async () => {
 
 const closeSuccessModal = () => {
     showSuccessModal.value = false;
+    lastPrintResult.value = null;
     cart.value = [];
     amountReceived.value = 0;
     orderDetails.value = null;
@@ -2004,19 +2428,6 @@ const openRecentOrdersModal = async () => {
     } finally {
         loadingRecentOrders.value = false;
     }
-};
-
-const reopenCompletedOrder = (ord: any) => {
-    const items = ord.order_items || ord.orderItems || [];
-    cart.value = items
-        .filter((i: any) => i.product)
-        .map((i: any) => ({
-            product: i.product,
-            quantity: Number(i.quantity),
-        }));
-    editingOrderId.value = ord.id;
-    amountReceived.value = Number(ord.mnt_recu || 0);
-    showRecentOrdersModal.value = false;
 };
 
 const cancelEditingOrder = () => {
@@ -2153,6 +2564,7 @@ const pressCaissePinKey = (key: string) => {
 };
 
 const openEmployeeLoginModal = () => {
+    selectedRegister.value = null;
     selectedEmployee.value = null;
     employeePinInput.value = '';
     employeePinError.value = '';
@@ -2162,33 +2574,46 @@ const openEmployeeLoginModal = () => {
 const closeEmployeeLoginModal = () => {
     if (mustLoginBeforePos.value) return;
     showEmployeeLoginModal.value = false;
+    selectedRegister.value = null;
+    selectedEmployee.value = null;
+    employeePinInput.value = '';
+    employeePinError.value = '';
+};
+
+const selectRegisterForLogin = (reg: CashRegisterItem) => {
+    selectedRegister.value = reg;
     selectedEmployee.value = null;
     employeePinInput.value = '';
     employeePinError.value = '';
 };
 
 const selectEmployeeForLogin = (emp: PosEmployee) => {
+    selectedRegister.value = null;
     selectedEmployee.value = emp;
     employeePinInput.value = '';
     employeePinError.value = '';
 };
 
 const submitEmployeePinLogin = (pin: string) => {
-    if (!selectedEmployee.value) return;
+    if (!selectedRegister.value && !selectedEmployee.value) return;
+    const payload = selectedRegister.value
+        ? { cash_register_id: selectedRegister.value.id, pin }
+        : { user_id: selectedEmployee.value!.id, pin };
+
     axios
-        .post('/pos/login-pin', {
-            user_id: selectedEmployee.value.id,
-            pin,
-        })
+        .post('/pos/login-pin', payload)
         .then((res) => {
             if (res.data.success) {
                 if (res.data.locale) {
                     locale.value = res.data.locale === 'en' ? 'en' : 'fr';
                 }
                 showEmployeeLoginModal.value = false;
+                selectedRegister.value = null;
                 selectedEmployee.value = null;
                 employeePinInput.value = '';
-                router.reload({ only: ['auth', 'locale'] });
+                endOfServiceReports.value = null;
+                shiftError.value = '';
+                router.reload({ only: ['auth', 'locale', 'openCashSession', 'activeCashRegister'] });
             } else {
                 employeePinError.value = res.data.message || t('auth.invalidPin');
                 employeePinInput.value = '';
@@ -2210,7 +2635,7 @@ const pressEmployeePinKey = (key: string) => {
 };
 
 const handleGlobalKeydown = (event: KeyboardEvent) => {
-    if (showEmployeeLoginModal.value && selectedEmployee.value) {
+    if (showEmployeeLoginModal.value && (selectedRegister.value || selectedEmployee.value)) {
         if (event.key >= '0' && event.key <= '9') {
             event.preventDefault();
             pressEmployeePinKey(event.key);
