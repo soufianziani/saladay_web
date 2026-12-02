@@ -37,6 +37,7 @@
 
         @routes
         @vite(['resources/js/app.ts'])
+        <link rel="stylesheet" href="{{ asset('assets/control-depth.css') }}">
         @inertiaHead
     </head>
     <body class="font-sans antialiased">

@@ -79,26 +79,18 @@
                                 <input
                                     v-model="mealDate"
                                     type="date"
-                                    @input="dateTimeManuallyEdited = true"
+                                    @input="mealDateManuallyEdited = true"
                                     class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 focus:outline-none"
                                 />
                             </div>
                             <div>
-                                <label class="mb-1 block text-xs font-semibold text-gray-700">{{ t('complimentary.mealTime') }}</label>
+                                <label for="complimentary-meal-time" class="mb-1 block text-xs font-semibold text-gray-700">{{ t('complimentary.mealTime') }}</label>
                                 <input
-                                    v-model="mealTime"
-                                    type="time"
-                                    @input="dateTimeManuallyEdited = true"
-                                    class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 focus:outline-none"
-                                />
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="mb-1 block text-xs font-semibold text-gray-700">{{ t('complimentary.notes') }}</label>
-                                <input
-                                    v-model="notes"
+                                    id="complimentary-meal-time"
+                                    :value="mealTime"
                                     type="text"
-                                    :placeholder="t('complimentary.notesPlaceholder')"
-                                    class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 focus:outline-none"
+                                    readonly
+                                    class="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-bold text-gray-700"
                                 />
                             </div>
                         </div>
@@ -125,22 +117,15 @@
                         <div v-else class="space-y-2.5">
                             <div
                                 v-for="(item, idx) in items"
-                                :key="item.product_id"
+                                :key="idx"
                                 class="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3"
                             >
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-bold text-gray-900">{{ item.name }}</p>
-                                    <p v-if="item.summary" class="mt-0.5 text-[11px] font-semibold text-amber-700">{{ item.summary }}</p>
-                                    <input
-                                        v-model="item.variant_notes"
-                                        type="text"
-                                        :placeholder="t('complimentary.notesPlaceholder')"
-                                        class="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
-                                    />
                                 </div>
                                 <div class="flex items-center space-x-2">
                                     <button
-                                        v-if="(item.product?.recipes?.length ?? 0) > 0"
+                                        v-if="item.product && canCustomize(item.product)"
                                         type="button"
                                         @click="openCustomizeMealItem(item)"
                                         :class="[
@@ -243,7 +228,7 @@
                                 </td>
                                 <td class="px-3 py-2">{{ m.cashier?.name || m.approved_by?.name || '—' }}</td>
                                 <td class="px-3 py-2">{{ m.beneficiary_name }}</td>
-                                <td class="px-3 py-2">{{ m.meal_date }} {{ m.meal_time }}</td>
+                                <td class="px-3 py-2">{{ formatPosDate(m.meal_date.slice(0, 10) + ' ' + m.meal_time) }}</td>
                                 <td class="px-3 py-2 text-right font-bold">{{ Number(m.indicative_total).toFixed(2) }} DH</td>
                                 <td class="px-3 py-2">
                                     <span
@@ -343,6 +328,7 @@
         <MenuProductPickerModal
             :open="showMenuPicker"
             :categories="categories"
+            fixed-height
             @close="showMenuPicker = false"
             @select="onSelectProduct"
         />
@@ -379,10 +365,11 @@ import ItemCustomizationModal from '@/components/ItemCustomizationModal.vue';
 import MenuProductPickerModal, { type MenuCategory, type MenuProduct } from '@/components/MenuProductPickerModal.vue';
 import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
+import { formatPosDate, pcLocalDateTime, ticketClockHeaders } from '@/lib/ticket-clock';
 import { usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { FileText, Gift, Plus, Printer, SlidersHorizontal, Trash2, X } from 'lucide-vue-next';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 
 const props = defineProps<{
     categories: MenuCategory[];
@@ -398,14 +385,9 @@ const { t } = useLocale();
 const page = usePage();
 const authUser = computed(() => (page.props.auth as any)?.user ?? null);
 
-const getPcLocalDateTime = () => {
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const hh = String(now.getHours()).padStart(2, '0');
-    const min = String(now.getMinutes()).padStart(2, '0');
-    return { date: `${yyyy}-${mm}-${dd}`, time: `${hh}:${min}` };
+const getPcLocalDateTime = (now?: Date) => {
+    const [date, time] = pcLocalDateTime(now).split(' ');
+    return { date, time: time.slice(0, 5) };
 };
 
 const initialPcClock = getPcLocalDateTime();
@@ -413,9 +395,15 @@ const mealType = ref<'personnel' | 'family'>('personnel');
 const beneficiaryName = ref('');
 const mealDate = ref(initialPcClock.date);
 const mealTime = ref(initialPcClock.time);
-const dateTimeManuallyEdited = ref(false);
-const notes = ref('');
-const items = ref<{ product_id: number; name: string; price: number; quantity: number; variant_notes: string; product?: MenuProduct; customizations?: any; summary?: string }[]>([]);
+const mealDateManuallyEdited = ref(false);
+const items = ref<{ product_id: number; name: string; price: number; quantity: number; product?: MenuProduct; customizations?: any; summary?: string }[]>([]);
+let clockTimer: number | undefined;
+
+const syncMealClock = (now?: Date) => {
+    const pcClock = getPcLocalDateTime(now);
+    if (!mealDateManuallyEdited.value) mealDate.value = pcClock.date;
+    mealTime.value = pcClock.time;
+};
 const mealsList = ref<any[]>(props.meals ?? []);
 const showMenuPicker = ref(false);
 const showCustomizeModal = ref(false);
@@ -437,6 +425,11 @@ const canSubmit = computed(() => beneficiaryName.value.trim() !== '' && items.va
 
 const onSelectProduct = (product: MenuProduct) => {
     previewKitchenText.value = '';
+    showMenuPicker.value = false;
+    if (canCustomize(product)) {
+        openCustomizeMealItem({ product_id: product.id, name: product.affichage_name || product.name, price: Number(product.price), quantity: 1, product }, true);
+        return;
+    }
     const existing = items.value.find((i) => i.product_id === product.id && !i.customizations);
     if (existing) {
         existing.quantity++;
@@ -446,14 +439,18 @@ const onSelectProduct = (product: MenuProduct) => {
             name: product.affichage_name || product.name,
             price: Number(product.price),
             quantity: 1,
-            variant_notes: '',
             product,
         });
     }
-    showMenuPicker.value = false;
 };
 
-const openCustomizeMealItem = (item: any) => {
+const canCustomize = (product: MenuProduct) => Boolean(
+    product.customization_options?.side_sauce || product.customization_options?.supplements
+    || (product.customization_options && product.customization_options.sauce_mode !== 'none'),
+);
+const addingCustomizedMealItem = ref(false);
+const openCustomizeMealItem = (item: any, adding = false) => {
+    addingCustomizedMealItem.value = adding;
     customizingMealItem.value = item;
     showCustomizeModal.value = true;
 };
@@ -466,8 +463,11 @@ const applyMealCustomization = (payload: any) => {
         selected_sauce_ids: payload.selected_sauce_ids,
         extra_cheddar: payload.extra_cheddar,
         supplement_product_ids: payload.supplement_product_ids,
+        side_sauce_id: payload.side_sauce_id,
+        without_side_fries: payload.without_side_fries,
     };
     customizingMealItem.value.summary = payload.summary;
+    if (addingCustomizedMealItem.value) items.value.push(customizingMealItem.value);
     showCustomizeModal.value = false;
     customizingMealItem.value = null;
 };
@@ -477,11 +477,8 @@ const submitMeal = async () => {
     if (!pendingClientRequestId.value) {
         pendingClientRequestId.value = `cm_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     }
-    if (!dateTimeManuallyEdited.value) {
-        const pcNow = getPcLocalDateTime();
-        mealDate.value = pcNow.date;
-        mealTime.value = pcNow.time;
-    }
+    const now = new Date();
+    syncMealClock(now);
     submitting.value = true;
     try {
         const res = await axios.post('/complimentary-meals', {
@@ -489,25 +486,23 @@ const submitMeal = async () => {
             beneficiary_name: beneficiaryName.value.trim(),
             meal_date: mealDate.value,
             meal_time: mealTime.value,
-            notes: notes.value || null,
             client_request_id: pendingClientRequestId.value,
             items: items.value.map((i) => ({
                 product_id: i.product_id,
                 quantity: i.quantity,
-                variant_notes: i.variant_notes || null,
                 customizations: i.customizations ?? null,
             })),
-        });
+        }, { headers: ticketClockHeaders(now) });
         if (res.data?.success) {
             if (props.canManageHistory) {
                 mealsList.value.unshift(res.data.meal);
             }
             previewKitchenText.value = res.data.kitchen_text || '';
             beneficiaryName.value = '';
-            notes.value = '';
             items.value = [];
             pendingClientRequestId.value = null;
-            dateTimeManuallyEdited.value = false;
+            mealDateManuallyEdited.value = false;
+            syncMealClock();
         }
     } finally {
         submitting.value = false;
@@ -515,7 +510,7 @@ const submitMeal = async () => {
 };
 
 const reprintKitchen = async (id: number) => {
-    const res = await axios.post(`/complimentary-meals/${id}/reprint`);
+    const res = await axios.post(`/complimentary-meals/${id}/reprint`, null, { headers: ticketClockHeaders() });
     if (res.data?.success) {
         previewKitchenText.value = res.data.kitchen_text || '';
     }
@@ -546,8 +541,10 @@ const loadAnalytics = async () => {
 };
 
 onMounted(() => {
+    clockTimer = window.setInterval(syncMealClock, 1000);
     if (props.canManageHistory) {
         loadAnalytics();
     }
 });
+onUnmounted(() => window.clearInterval(clockTimer));
 </script>

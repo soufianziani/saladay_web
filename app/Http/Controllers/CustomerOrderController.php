@@ -4,16 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
 use App\Models\CashSession;
-use App\Models\Category;
 use App\Models\Ingredient;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\MenuCatalog;
 use App\Services\OrderPrintService;
+use App\Services\TicketClock;
 use App\Services\PinService;
+use App\Services\PlatformSales;
 use App\Services\RecipeCustomizationService;
 use App\Services\StockService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -42,76 +45,11 @@ class CustomerOrderController extends Controller
             ]);
         }
 
-        $categories = Category::where('available', true)
-            ->with(['products' => function($query) {
-                $query->where('available', true)
-                      ->with(['category', 'recipes.ingredient']);
-            }])
-            ->get();
-
-        $menuOrder = [
-            'Taco Day' => [
-                'Poulet', 'Poulet XL',
-                'Shawarma', 'Shawarma XL',
-                'Escalope', 'Escalope XL',
-                'Viande Hachée', 'Viande Hachée XL',
-                'Mixte', 'Mixte XL',
-            ],
-            'Burger' => [
-                'Suprême', 'Double Clash', 'Crunchy', 'Big Smokey',
-                'Tropicale', 'Jalapeños', 'Caramel', 'Buffalo',
-            ],
-            'Taco Bowl' => [
-                'Poulet', 'Escalope', 'Viande Hachée', 'Mixte', 'Shawarma',
-            ],
-            'Tafrnout' => [
-                'Poulet', 'Escalope', 'Mixte', 'Viande Hachée', 'Shawarma',
-            ],
-            'Golden Box' => [
-                'Golden Box',
-            ],
-            'Salade' => [
-                'Saumon', 'Poulet Crevettes',
-                'Poulet', 'Escalope Thon',
-                'Calamar', 'Thon',
-            ],
-            'Jus naturels' => [
-                'Solaris', 'Solaris XL',
-                'Fresca', 'Fresca XL',
-                'Grenoo', 'Grenoo XL',
-                'Mango', 'Mango XL',
-                'Detox', 'Detox XL',
-                'Berbery', 'Berbery XL',
-                'Blueberry', 'Blueberry XL',
-                'Avocado', 'Avocado XL',
-                'Oranban', 'Oranban XL',
-                'Mojito Classique', 'Mojito Fraise', 'Milk-shake Fraise',
-            ],
-            'Suppléments' => [
-                'Cheddar', 'Jalapeños', 'Frites', 'Cornichons',
-                'Sauce', 'Eau', 'Boisson', 'Oulmès', 'Oignons Crispy',
-            ],
-        ];
-
-        $categoryOrder = array_flip(array_keys($menuOrder));
-
-        $categories = $categories
-            ->sortBy(fn ($cat) => $categoryOrder[$cat->name] ?? PHP_INT_MAX)
-            ->values()
-            ->map(function ($cat) use ($menuOrder) {
-                if (isset($menuOrder[$cat->name])) {
-                    $productOrder = array_flip($menuOrder[$cat->name]);
-                    $sorted = $cat->products
-                        ->sortBy(fn ($p) => $productOrder[$p->name] ?? PHP_INT_MAX)
-                        ->values();
-                    $cat->setRelation('products', $sorted);
-                }
-                return $cat;
-            });
+        $categories = MenuCatalog::availableCategories();
 
         $supplements = Product::where('available', true)
             ->whereHas('category', fn ($q) => $q->where('name', 'Suppléments'))
-            ->whereIn('name', ['Cheddar', 'Jalapeños', 'Frites', 'Cornichons', 'Sauce', 'Oignons Crispy'])
+            ->whereIn('name', ['Cheddar', 'Jalapeños', 'Frites', 'Cornichons', 'Oignons Crispy', 'Ananas'])
             ->orderBy('id')
             ->get(['id', 'name', 'affichage_name', 'price']);
 
@@ -148,7 +86,7 @@ class CustomerOrderController extends Controller
                         fn ($q) => $q->where('cash_register_id', $activeRegister->id),
                         fn ($q) => $q->whereNull('cash_register_id')
                     )
-                    ->first()
+                    ->first(['id', 'user_id', 'cash_register_id', 'status', 'opening_float', 'opened_at'])
                 : null,
         ]);
     }
@@ -178,6 +116,18 @@ class CustomerOrderController extends Controller
         return $counter['seq'];
     }
 
+    private function alreadySavedOrder(Order $order): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'order' => $order,
+            'daily_number' => (int) ($order->daily_number ?: $order->id),
+            'deduplicated' => true,
+            'message' => 'Commande déjà enregistrée',
+            'saved_to_database' => true,
+        ]);
+    }
+
     public function store(Request $request)
     {
         try {
@@ -185,8 +135,10 @@ class CustomerOrderController extends Controller
                 'items' => 'required|array|min:1',
                 'items.*.product_id' => 'required|exists:products,id',
                 'items.*.quantity' => 'required|integer|min:1',
-                'mnt_recu' => 'required|numeric|min:0',
+                'payment_method' => 'sometimes|required|in:' . Order::PAYMENT_CASH . ',' . Order::PAYMENT_CARD . ',' . Order::PAYMENT_PLATFORM,
+                'mnt_recu' => 'nullable|numeric|min:0',
                 'discount' => 'sometimes|numeric|min:0',
+                'discount_platform' => 'nullable|in:' . implode(',', Order::DISCOUNT_PLATFORMS),
                 'save_order' => 'sometimes|boolean',
                 'client_local_datetime' => 'nullable|date_format:Y-m-d H:i:s',
             ]);
@@ -194,10 +146,16 @@ class CustomerOrderController extends Controller
 
             try {
                 $total = 0;
+                $offeredFriesQuantity = 0;
                 $items = [];
+                $discountPlatform = $validated['discount_platform'] ?? null;
+                $paymentMethod = $discountPlatform !== null ? Order::PAYMENT_PLATFORM : ($validated['payment_method'] ?? Order::PAYMENT_CASH);
+                if ($paymentMethod === Order::PAYMENT_PLATFORM && $discountPlatform === null) {
+                    throw ValidationException::withMessages(['discount_platform' => 'Sélectionnez la plateforme de la commande.']);
+                }
 
                 foreach ($request->items as $item) {
-                    $product = Product::findOrFail($item['product_id']);
+                    $product = Product::with('category:id,name')->findOrFail($item['product_id']);
 
                     if ($product->available != 1) {
                         throw new \Exception("المنتج {$product->name} غير متاح حاليًا");
@@ -209,15 +167,19 @@ class CustomerOrderController extends Controller
                         is_array($item['customizations'] ?? null) ? $item['customizations'] : []
                     );
 
-                    $subtotal = round($resolved['unit_price'] * (int) $item['quantity'], 2);
+                    $unitPrice = PlatformSales::unitPrice($resolved['unit_price'], $discountPlatform);
+                    $subtotal = round($unitPrice * (int) $item['quantity'], 2);
                     $total += $subtotal;
+                    if (MenuCatalog::offersFries($product) && ! $resolved['customizations_json']['without_side_fries']) {
+                        $offeredFriesQuantity += (int) $item['quantity'];
+                    }
 
                     $items[] = [
                         'product' => $product,
                         'quantity' => (int) $item['quantity'],
-                        'unit_price' => $resolved['unit_price'],
+                        'unit_price' => $unitPrice,
                         'extra_price' => $resolved['extra_price'],
-                        'price' => $resolved['unit_price'],
+                        'price' => $unitPrice,
                         'subtotal' => $subtotal,
                         'customizations_json' => $resolved['customizations_json'],
                         'customization_summary' => $resolved['customization_summary'],
@@ -227,13 +189,19 @@ class CustomerOrderController extends Controller
 
 
                 $total = round($total, 2);
-                $discount = round($request->discount ?? 0, 2);
-                $mnt_recu = round($request->mnt_recu, 2);
+                $discount = $discountPlatform === null ? round($validated['discount'] ?? 0, 2) : 0.0;
                 $finalTotal = max(0, round($total - $discount, 2));
+                $platformCommission = $discountPlatform === null ? null : PlatformSales::commission($finalTotal, $discountPlatform);
+                $mnt_recu = match ($paymentMethod) {
+                    Order::PAYMENT_PLATFORM => 0.0,
+                    Order::PAYMENT_CARD => $finalTotal,
+                    default => round((float) ($validated['mnt_recu'] ?? 0), 2),
+                };
+                $change = max(0, round($mnt_recu - $finalTotal, 2));
 
 
 
-                if ($mnt_recu < $finalTotal) {
+                if ($paymentMethod === Order::PAYMENT_CASH && (! isset($validated['mnt_recu']) || $mnt_recu < $finalTotal)) {
                     throw new \Exception(
                         "disount" .
                         "{$discount} "
@@ -257,14 +225,7 @@ class CustomerOrderController extends Controller
                         ->where('client_request_id', $clientRequestId)
                         ->first();
                     if ($existingOrder) {
-                        return response()->json([
-                            'success' => true,
-                            'order' => $existingOrder,
-                            'daily_number' => $this->getDailyCounter()['seq'],
-                            'deduplicated' => true,
-                            'message' => 'Commande déjà enregistrée',
-                            'saved_to_database' => true,
-                        ], 200);
+                        return $this->alreadySavedOrder($existingOrder);
                     }
                 }
 
@@ -272,6 +233,9 @@ class CustomerOrderController extends Controller
                     $actor = $request->user();
                     $editingOrderId = $request->input('editing_order_id');
                     $sessionRegId = $request->session()->get('pos_cash_register_id');
+                    if ($sessionRegId === null && $actor && Schema::hasTable('cash_registers')) {
+                        $sessionRegId = $actor->cashRegister?->id;
+                    }
                     $activeSession = $actor
                         ? CashSession::where('user_id', $actor->id)
                             ->where('status', CashSession::STATUS_OPEN)
@@ -304,21 +268,47 @@ class CustomerOrderController extends Controller
                         ], 422);
                     }
 
-                    $dailyNumber = $editingOrderId ? $this->getDailyCounter()['seq'] : $this->incrementDailyCounter();
                     $localDisplayTime = $validated['client_local_datetime'] ?? now()->format('Y-m-d H:i:s');
 
-                    $orderData = DB::transaction(function () use ($editingOrderId, $finalTotal, $total, $discount, $mnt_recu, $items, $clientRequestId, $request, $activeSession, $dailyNumber, $localDisplayTime) {
+                    [$orderData, $deduplicated] = DB::transaction(function () use ($editingOrderId, $finalTotal, $total, $discount, $mnt_recu, $change, $items, $clientRequestId, $request, $activeSession, $localDisplayTime, $paymentMethod, $discountPlatform, $platformCommission, $offeredFriesQuantity) {
+                        if ($activeSession && ! CashSession::whereKey($activeSession->id)
+                            ->where('status', CashSession::STATUS_OPEN)->lockForUpdate()->first()) {
+                            throw ValidationException::withMessages(['cash_session' => 'La session de caisse est clôturée.']);
+                        }
+
+                        if ($activeSession && $clientRequestId) {
+                            $existing = $activeSession->orders()->with('orderItems.product')->where('client_request_id', $clientRequestId)->first();
+                            if ($existing) {
+                                return [$existing, true];
+                            }
+                        }
+
                         $order = $editingOrderId ? Order::lockForUpdate()->find($editingOrderId) : null;
 
                         if ($order) {
+                            if ($activeSession && (int) $order->cash_session_id !== $activeSession->id) {
+                                throw ValidationException::withMessages(['editing_order_id' => 'Cette commande appartient à une autre session de caisse.']);
+                            }
+                            if ($order->discount_platform !== $discountPlatform) {
+                                throw ValidationException::withMessages(['discount_platform' => 'La plateforme d’une commande enregistrée ne peut pas être modifiée.']);
+                            }
+
                             $order->update([
                                 'total' => $finalTotal,
                                 'discount' => $discount,
                                 'mnt_recu' => $mnt_recu,
-                                'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                                'mnt_rendu' => $change,
+                                'payment_method' => $paymentMethod,
+                                'discount_platform' => $discountPlatform,
+                                'platform_commission' => $platformCommission,
+                                'offered_fries_quantity' => $offeredFriesQuantity,
                             ]);
                             $order->orderItems()->delete();
                         } else {
+                            // The session lock serializes numbering and shares the same boundary as shift closure.
+                            $dailyNumber = $activeSession
+                                ? (int) $activeSession->orders()->where('discount_platform', $discountPlatform)->max('daily_number') + 1
+                                : $this->incrementDailyCounter();
                             $order = Order::create([
                                 'user_id' => $request->user()?->id,
                                 'cash_session_id' => $activeSession?->id,
@@ -326,12 +316,16 @@ class CustomerOrderController extends Controller
                                 'total' => $total,
                                 'discount' => $discount,
                                 'mnt_recu' => $mnt_recu,
-                                'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                                'mnt_rendu' => $change,
                                 'status' => 'complete',
                                 'prep_status' => 'pending_prep',
                                 'client_request_id' => $clientRequestId,
                                 'local_display_time' => $localDisplayTime,
                                 'daily_number' => $dailyNumber,
+                                'payment_method' => $paymentMethod,
+                                'discount_platform' => $discountPlatform,
+                                'platform_commission' => $platformCommission,
+                                'offered_fries_quantity' => $offeredFriesQuantity,
                             ]);
                         }
 
@@ -350,10 +344,15 @@ class CustomerOrderController extends Controller
 
                         $this->stock->deductForOrder($order, $request->user());
 
-                        return $order->load('orderItems.product');
+                        return [$order->load('orderItems.product'), false];
                     });
 
-                    $printResult = $this->printer->printOrderDual($orderData, $request->user());
+                    if ($deduplicated) {
+                        return $this->alreadySavedOrder($orderData);
+                    }
+
+                    $dailyNumber = (int) ($orderData->daily_number ?: $orderData->id);
+                    $printResult = $this->printer->printOrderDual($orderData, $request->user(), TicketClock::format($localDisplayTime));
                 } else {
                     $dailyNumber = $this->incrementDailyCounter();
                     $this->audit->log('order.test_mode_used', $request->user(), null, null, null, [
@@ -363,10 +362,13 @@ class CustomerOrderController extends Controller
                     // Create temporary order object for receipt generation (not saved to database)
                     $orderData = (object) [
                         'id' => 'TEMP_' . time(), // Temporary ID for receipt
+                        'payment_method' => $paymentMethod,
+                        'discount_platform' => $discountPlatform,
+                        'offered_fries_quantity' => $offeredFriesQuantity,
                         'total' => $total,
                         'discount' => $discount,
                         'mnt_recu' => $mnt_recu,
-                        'mnt_rendu' => round($mnt_recu - $finalTotal, 2),
+                        'mnt_rendu' => $change,
                         'status' => 'complete',
                         'created_at' => now(),
                         'orderItems' => collect($items)->map(function($item) {
@@ -422,19 +424,18 @@ class CustomerOrderController extends Controller
         }
 
         $order = Order::with(['orderItems.product'])->findOrFail($id);
+        $ticket = $this->printer->formatCustomerPayload($order);
 
         return response()->json([
             'success' => true,
             'receipt' => [
                 'order_id' => $order->id,
-                'date' => $order->created_at->format('Y-m-d H:i:s'),
-                'items' => $order->orderItems->map(function($item) {
-                    return [
-                        'name' => $item->product->affichage_name ?: $item->product->name,
-                        'quantity' => $item->quantity,
-                        'price' => $item->price,
-                    ];
-                }),
+                'order_number' => $ticket['order_id'],
+                'date' => $this->printer->resolveDisplayDateTime($order)->format('d/m/Y H:i:s'),
+                'items' => $ticket['items'],
+                'payment_method' => $ticket['payment_method'],
+                'payment_label' => $ticket['payment_label'],
+                'discount_platform' => $ticket['discount_platform'],
                 'subtotal' => ($order->total + $order->discount),
                 'discount' => $order->discount,
                 'total' => $order->total ,
@@ -544,7 +545,8 @@ class CustomerOrderController extends Controller
             'amount_received' => 'required|numeric',
             'change' => 'required|numeric',
             'date' => 'required|string',
-            'discount_platform' => 'nullable|string',
+            'payment_method' => 'sometimes|required|in:' . Order::PAYMENT_CASH . ',' . Order::PAYMENT_CARD . ',' . Order::PAYMENT_PLATFORM,
+            'discount_platform' => 'nullable|in:' . implode(',', Order::DISCOUNT_PLATFORMS),
             'client_phone' => 'nullable|string',
             'order_id' => 'nullable',
             'order_type' => 'nullable|string',
@@ -553,6 +555,7 @@ class CustomerOrderController extends Controller
         $tmpFile = storage_path('app/tmp_receipt_' . uniqid('', true) . '.json');
         $exePath = storage_path('app/scripts/print_receipt.exe');
 
+        $validated['payment_label'] = $this->printer->paymentLabel($validated['payment_method'] ?? null, $validated['discount_platform'] ?? null);
         file_put_contents($tmpFile, json_encode($validated, JSON_UNESCAPED_UNICODE));
 
         $output = [];
@@ -560,13 +563,8 @@ class CustomerOrderController extends Controller
 
         try {
             if (file_exists($exePath)) {
-                if (PHP_OS_FAMILY === 'Windows') {
-                    $drawerExe = storage_path('app/scripts/open_drawer.exe');
-                    if (file_exists($drawerExe)) {
-                        $drawerProc = new Process([$drawerExe]);
-                        $drawerProc->setTimeout(5);
-                        $drawerProc->run();
-                    }
+                if (PHP_OS_FAMILY === 'Windows' && file_exists(storage_path('app/scripts/open_drawer.exe'))) {
+                    $this->printer->dispatchCashDrawer();
                 }
                 $proc = new Process([$exePath, $tmpFile]);
             } else {
@@ -676,20 +674,8 @@ class CustomerOrderController extends Controller
     public function resetDailyCounter(Request $request)
     {
         $actor = $request->user();
-        $requireOwner = $actor !== null;
-        $check = $this->pinService->verifyCaissePin(
-            (string) $request->input('pin', ''),
-            $actor,
-            'pos.reset_daily_counter',
-            $request,
-            $requireOwner
-        );
-
-        if (! $check['ok']) {
-            return response()->json([
-                'success' => false,
-                'message' => $check['message'],
-            ], $check['status']);
+        if (! $actor?->is_active || ! $actor->isAdmin()) {
+            return response()->json(['success' => false, 'message' => __('pos.errors.owner_required')], 403);
         }
 
         $counter = ['date' => now()->toDateString(), 'seq' => 0];
@@ -708,21 +694,8 @@ class CustomerOrderController extends Controller
     {
         $actor = $request->user();
         $action = (string) $request->input('action', 'general');
-        $requireOwner = $actor !== null && $action === 'save_order';
-
-        $check = $this->pinService->verifyCaissePin(
-            (string) $request->input('pin', ''),
-            $actor,
-            'pos.verify_pin.' . $action,
-            $request,
-            $requireOwner
-        );
-
-        if (! $check['ok']) {
-            return response()->json([
-                'success' => false,
-                'message' => $check['message'],
-            ], $check['status']);
+        if (! $actor?->is_active || ($action === 'save_order' && ! $actor->isAdmin())) {
+            return response()->json(['success' => false, 'message' => __('pos.errors.owner_required')], 403);
         }
 
         $this->audit->log('pos.verify_pin.' . $action, $actor, $actor, null, null, [], $request);
@@ -735,22 +708,18 @@ class CustomerOrderController extends Controller
     public function openDrawer(Request $request)
     {
         $actor = $request->user();
-        $check = $this->pinService->verifyCaissePin(
-            (string) $request->input('pin', ''),
-            $actor,
-            'pos.open_drawer',
-            $request,
-            false
-        );
-
-        if (! $check['ok']) {
-            return response()->json([
-                'success' => false,
-                'message' => $check['message'],
-            ], $check['status']);
+        if (! $actor?->is_active || ! $actor->isAdmin()) {
+            $check = $this->pinService->verifyCaissePin((string) $request->input('pin', ''), $actor, 'pos.open_drawer', $request, false);
+            if (! $check['ok']) {
+                return response()->json(['success' => false, 'message' => $check['message']], $check['status']);
+            }
         }
 
         $this->audit->log('pos.open_drawer', $actor, $actor, null, null, [], $request);
+
+        if (app()->runningUnitTests()) {
+            return response()->json(['success' => true]);
+        }
 
         $exePath = storage_path('app/scripts/open_drawer.exe');
 
@@ -810,19 +779,10 @@ class CustomerOrderController extends Controller
         }
 
         $validated = $request->validate([
-            'pin' => 'required|string',
             'reason' => 'required|string|min:3|max:255',
         ]);
 
         $actor = $request->user();
-        $check = $this->pinService->verifyCaissePin($validated['pin'], $actor, 'order.cancel', $request, true);
-        if (! $check['ok']) {
-            return response()->json([
-                'success' => false,
-                'message' => $check['message'],
-            ], $check['status']);
-        }
-
         $order = Order::findOrFail($id);
         if ($order->status === Order::STATUS_CANCELLED) {
             return response()->json([
@@ -905,9 +865,10 @@ class CustomerOrderController extends Controller
             }
         }
 
+        $printedAt = TicketClock::fromRequest($request);
         $status = $ticketType === 'customer'
-            ? $this->printer->dispatchCustomerTicket($order, true, $actor)
-            : $this->printer->dispatchKitchenTicket($order, true, $actor);
+            ? $this->printer->dispatchCustomerTicket($order, true, $actor, $printedAt)
+            : $this->printer->dispatchKitchenTicket($order, true, $actor, $printedAt);
 
         $this->audit->log('order.reprinted', $actor, $actor->isAdmin() ? $actor : null, 'Order', $order->id, [
             'ticket_type' => $ticketType,
@@ -921,8 +882,8 @@ class CustomerOrderController extends Controller
             'is_duplicate' => true,
             'status' => $status,
             'payload' => $ticketType === 'customer'
-                ? $this->printer->formatCustomerPayload($order, true)
-                : $this->printer->formatKitchenText($order, true),
+                ? $this->printer->formatCustomerPayload($order, true, $printedAt)
+                : $this->printer->formatKitchenText($order, true, $printedAt),
         ]);
     }
 }

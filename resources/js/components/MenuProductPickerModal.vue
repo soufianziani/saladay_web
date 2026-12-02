@@ -1,9 +1,12 @@
 <template>
     <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
         <div class="fixed inset-0 bg-black/45 backdrop-blur-xs" @click="$emit('close')"></div>
-        <div class="relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+        <div
+            class="relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            :class="{ 'h-[min(42rem,90dvh)]': fixedHeight }"
+        >
             <!-- Header -->
-            <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+            <div class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
                 <div class="flex items-center space-x-2.5">
                     <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-green-100 text-green-600">
                         <UtensilsCrossed class="h-5 w-5" />
@@ -21,7 +24,7 @@
             </div>
 
             <!-- Search & Categories -->
-            <div class="space-y-3 border-b border-gray-100 bg-gray-50/60 px-5 py-3">
+            <div class="shrink-0 space-y-3 border-b border-gray-100 bg-gray-50/60 px-5 py-3">
                 <div class="relative">
                     <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
                     <input
@@ -44,11 +47,12 @@
                     <button
                         type="button"
                         @click="selectedCategoryId = null"
+                        :aria-pressed="selectedCategoryId === null"
                         :class="[
-                            'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
+                            'shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors',
                             selectedCategoryId === null
-                                ? 'bg-green-600 text-white shadow-xs'
-                                : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-100',
+                                ? 'border-transparent bg-green-600 text-white shadow-xs'
+                                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100',
                         ]"
                     >
                         {{ t('pos.all') }}
@@ -58,11 +62,12 @@
                         :key="cat.id"
                         type="button"
                         @click="selectedCategoryId = cat.id"
+                        :aria-pressed="selectedCategoryId === cat.id"
                         :class="[
-                            'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
+                            'shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors',
                             selectedCategoryId === cat.id
-                                ? 'bg-green-600 text-white shadow-xs'
-                                : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-100',
+                                ? 'border-transparent bg-green-600 text-white shadow-xs'
+                                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100',
                         ]"
                     >
                         {{ cat.name }}
@@ -71,7 +76,7 @@
             </div>
 
             <!-- Products Grid -->
-            <div class="min-h-0 flex-1 overflow-y-auto p-5">
+            <div ref="productList" class="min-h-0 flex-1 overflow-y-auto p-5" :class="{ '[scrollbar-gutter:stable]': fixedHeight }">
                 <div v-if="filteredProducts.length === 0" class="py-12 text-center text-sm text-gray-500">
                     {{ t('invoice.noProducts') }}
                 </div>
@@ -104,7 +109,7 @@
 <script setup lang="ts">
 import { useLocale } from '@/composables/useLocale';
 import { Image as ImageIcon, Search, UtensilsCrossed, X } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 export interface MenuProduct {
     id: number;
@@ -113,6 +118,8 @@ export interface MenuProduct {
     price: number | string;
     image_url?: string | null;
     category_id?: number;
+    customization_options?: { side_sauce: boolean; offered_fries: boolean; sauce_mode: string; supplements: boolean };
+    recipes?: unknown[];
 }
 
 export interface MenuCategory {
@@ -124,6 +131,7 @@ export interface MenuCategory {
 const props = defineProps<{
     open: boolean;
     categories: MenuCategory[];
+    fixedHeight?: boolean;
 }>();
 
 defineEmits<{
@@ -134,6 +142,11 @@ defineEmits<{
 const { t } = useLocale();
 const search = ref('');
 const selectedCategoryId = ref<number | null>(null);
+const productList = ref<HTMLDivElement | null>(null);
+
+watch([selectedCategoryId, search], () => {
+    if (props.fixedHeight && productList.value) productList.value.scrollTop = 0;
+});
 
 const filteredProducts = computed<MenuProduct[]>(() => {
     const q = search.value.trim().toLowerCase();

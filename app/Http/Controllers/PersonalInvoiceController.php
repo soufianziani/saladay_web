@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\PersonalInvoice;
 use App\Models\Product;
 use App\Services\AuditLogService;
+use App\Services\TicketClock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -110,7 +111,7 @@ class PersonalInvoiceController extends Controller
         $printed = false;
         $printStatus = 'skipped';
         if ((bool) ($validated['print'] ?? true)) {
-            [$printed, $printStatus] = $this->dispatchFrenchThermalPrint($invoice);
+            [$printed, $printStatus] = $this->dispatchFrenchThermalPrint($invoice, TicketClock::fromRequest($request));
         }
 
         return response()->json([
@@ -125,7 +126,7 @@ class PersonalInvoiceController extends Controller
     public function reprint(Request $request, int $id)
     {
         $invoice = PersonalInvoice::with('items')->findOrFail($id);
-        [$printed, $printStatus] = $this->dispatchFrenchThermalPrint($invoice);
+        [$printed, $printStatus] = $this->dispatchFrenchThermalPrint($invoice, TicketClock::fromRequest($request));
 
         $this->audit->log('personal_invoice.reprinted', $request->user(), null, 'PersonalInvoice', $invoice->id, [
             'print_count' => $invoice->fresh()->print_count,
@@ -144,11 +145,11 @@ class PersonalInvoiceController extends Controller
      *
      * @return array{0: bool, 1: string}
      */
-    private function dispatchFrenchThermalPrint(PersonalInvoice $invoice): array
+    private function dispatchFrenchThermalPrint(PersonalInvoice $invoice, ?string $printedAt): array
     {
         $payload = [
             'order_id' => 'FP-' . $invoice->id,
-            'date' => $invoice->invoice_date->format('d/m/Y') . ' ' . $invoice->invoice_time,
+            'date' => $printedAt ?? ($invoice->invoice_date->format('d/m/Y') . ' ' . $invoice->invoice_time),
             'order_type' => 'Facture Personnelle',
             'client_phone' => $invoice->customer_name,
             'items' => $invoice->items->map(fn ($item) => [

@@ -18,7 +18,7 @@ class ComplimentaryMealTicketService
      * Displays NO prices, NO indicative values, NO payments, and NO cash totals.
      * Uses the saved PC-local confirmation date/time directly without extra timezone offsets.
      */
-    public function formatFrenchKitchenText(ComplimentaryMeal $meal): string
+    public function formatFrenchKitchenText(ComplimentaryMeal $meal, ?string $printedAt = null): string
     {
         $meal->loadMissing(['items', 'cashier', 'approvedBy']);
 
@@ -41,6 +41,7 @@ class ComplimentaryMealTicketService
             $ticketCode,
             '',
             $dateFormatted . ' — ' . $timeFormatted,
+            ...($printedAt === null ? [] : ['Imprimé le : ' . $printedAt]),
             'CAISSIER : ' . $cashierName,
             'BÉNÉFICIAIRE : ' . $beneficiaryName,
             '',
@@ -75,7 +76,7 @@ class ComplimentaryMealTicketService
      *
      * @return array{0: bool, 1: string}
      */
-    public function dispatchInitialKitchenPrint(ComplimentaryMeal $meal, ?User $actor = null): array
+    public function dispatchInitialKitchenPrint(ComplimentaryMeal $meal, ?User $actor = null, ?string $printedAt = null): array
     {
         $claim = DB::transaction(function () use ($meal) {
             $locked = ComplimentaryMeal::whereKey($meal->id)->lockForUpdate()->firstOrFail();
@@ -104,7 +105,7 @@ class ComplimentaryMealTicketService
             return [false, 'already_printed'];
         }
 
-        return $this->executeAndLogPrint($claim, false, $actor);
+        return $this->executeAndLogPrint($claim, false, $actor, $printedAt);
     }
 
     /**
@@ -112,20 +113,20 @@ class ComplimentaryMealTicketService
      *
      * @return array{0: bool, 1: string}
      */
-    public function dispatchReprintKitchenPrint(ComplimentaryMeal $meal, User $admin): array
+    public function dispatchReprintKitchenPrint(ComplimentaryMeal $meal, User $admin, ?string $printedAt = null): array
     {
         $meal->increment('kitchen_print_count');
         $meal->update(['last_kitchen_printed_at' => now('Africa/Casablanca')]);
 
-        return $this->executeAndLogPrint($meal, true, $admin);
+        return $this->executeAndLogPrint($meal, true, $admin, $printedAt);
     }
 
     /**
      * @return array{0: bool, 1: string}
      */
-    private function executeAndLogPrint(ComplimentaryMeal $meal, bool $isDuplicate, ?User $actor = null): array
+    private function executeAndLogPrint(ComplimentaryMeal $meal, bool $isDuplicate, ?User $actor, ?string $printedAt): array
     {
-        $text = $this->formatFrenchKitchenText($meal);
+        $text = $this->formatFrenchKitchenText($meal, $printedAt);
         $errorMessage = null;
 
         if (app()->runningUnitTests() || PHP_OS_FAMILY !== 'Windows') {

@@ -2,52 +2,95 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\CashSession;
 use App\Models\ComplimentaryMeal;
 use App\Models\Order;
-use Carbon\Carbon;
 
 class ZReportService
 {
     /**
-     * Build TWO physically separate End-of-Service reports for a closed CashSession:
-     * 1. FIN DE CAISSE — CUSTOMER SALES
-     * 2. FIN DE SERVICE — REPAS OFFERTS
+     * Build the sales report and an optional, separate complimentary-meal report.
      *
      * @return array<string, mixed>
      */
     public function buildEndOfServiceReports(CashSession $session): array
     {
-        $session->loadMissing(['user', 'cashRegister']);
-        $cashierName = $session->user?->name ?? 'Caissier';
+        $session->loadMissing('cashRegister');
         $registerName = $session->cashRegister?->name ?? 'Caisse non attribuée';
-        $openedAt = Carbon::parse($session->opened_at ?? $session->created_at ?? now());
-        $closedAt = Carbon::parse($session->closed_at ?? now());
+        $events = AuditLog::where('cash_session_id', $session->id)
+            ->whereIn('action', ['cash_session.opened', 'cash_session.closed'])
+            ->orderBy('id')->get(['action', 'metadata'])->keyBy('action');
+        $openedAt = $events->get('cash_session.opened')?->metadata['pc_time']
+            ?? ($session->opened_at ?? $session->created_at)->format('d/m/Y H:i:s');
+        $closedAt = $events->get('cash_session.closed')?->metadata['pc_time']
+            ?? $session->closed_at?->format('d/m/Y H:i:s');
 
-        $orders = Order::where('cash_session_id', $session->id)
+        $orders = Order::with('orderItems.product.category')
+            ->where('cash_session_id', $session->id)
             ->where('status', Order::STATUS_COMPLETED)
+            ->orderBy('id')
             ->get();
 
         $ordersCount = $orders->count();
-        $salesTotal = round((float) $orders->sum('total'), 2);
-        $discountsTotal = round((float) $orders->sum('discount'), 2);
+        $directOrders = $orders->where('payment_method', '!=', Order::PAYMENT_PLATFORM);
+        $salesTotal = round((float) $directOrders->sum('total'), 2);
+        $discountsTotal = round((float) $directOrders->sum('discount'), 2);
+        $platforms = PlatformSales::summarize($orders);
+        $cashOrders = $orders->where('payment_method', Order::PAYMENT_CASH);
+        $cardOrders = $orders->where('payment_method', Order::PAYMENT_CARD);
+        $cardCount = $cardOrders->count();
+        $cashTotal = round((float) $cashOrders->sum('total'), 2);
+        $cardTotal = round((float) $cardOrders->sum('total'), 2);
+        $cardVariance = $session->cardVariance();
+        $formatMoney = fn (float $amount) => number_format($amount, 2, ',', ' ') . ' DH';
+        $productsSold = $orders->flatMap->orderItems
+            ->groupBy('product_id')
+            ->map(function ($items): array {
+                $item = $items->first();
+                $product = $item->product;
+                $category = $product?->category?->name;
+                $name = $product?->affichage_name ?: ($product?->name ?? 'Produit #' . $item->product_id);
+                if ($category && ! str_starts_with(mb_strtolower($name), mb_strtolower($category))) {
+                    $name = $category . ' ' . $name;
+                }
+
+                return [
+                    'name' => $name,
+                    'quantity' => (int) $items->sum('quantity'),
+                ];
+            })->sortBy('name')->values();
 
         $salesReportText = implode("\n", [
             'SALADAY',
             'FIN DE CAISSE — CUSTOMER SALES',
             'Caisse : ' . $registerName,
-            'Caissier : ' . $cashierName,
             'Session #' . $session->id,
-            'Ouverture : ' . $openedAt->format('d/m/Y H:i'),
-            'Clôture : ' . $closedAt->format('d/m/Y H:i'),
+            'Date : ' . $openedAt,
+            'Imprimé le : ' . ($closedAt ?? '—'),
             '---------------------------',
             "Commandes payées : {$ordersCount}",
-            'Total ventes : ' . number_format($salesTotal, 2, ',', ' ') . ' DH',
+            ...$productsSold->map(fn (array $product) => "{$product['quantity']} x {$product['name']}")->all(),
+            'Total produits vendus : ' . $productsSold->sum('quantity'),
+            '---------------------------',
+            'Espèces : ' . $formatMoney($cashTotal),
+            "Carte bancaire : {$cardCount} " . ($cardCount > 1 ? 'paiements' : 'paiement') . ' — ' . $formatMoney($cardTotal),
+            '---------------------------',
+            'Total ventes en caisse : ' . $formatMoney($salesTotal),
             'Remises : ' . number_format($discountsTotal, 2, ',', ' ') . ' DH',
             'Fond initial : ' . number_format((float) $session->opening_float, 2, ',', ' ') . ' DH',
-            'Théorique caisse : ' . number_format((float) $session->closing_cash_expected, 2, ',', ' ') . ' DH',
-            'Comptage caisse : ' . number_format((float) $session->closing_cash_counted, 2, ',', ' ') . ' DH',
-            'Écart : ' . number_format((float) $session->closing_variance, 2, ',', ' ') . ' DH',
+            'Espèces attendues : ' . $formatMoney((float) $session->closing_cash_expected),
+            'Espèces comptées : ' . $formatMoney((float) $session->closing_cash_counted),
+            'Écart espèces : ' . $formatMoney((float) $session->closing_variance),
+            'Carte attendue : ' . $formatMoney((float) ($session->closing_card_total ?? $cardTotal)),
+            'Carte comptée : ' . ($cardVariance === null ? 'Non vérifiée' : $formatMoney((float) $session->closing_card_counted)),
+            ...($cardVariance === null ? [] : [
+                'Écart carte : ' . $formatMoney($cardVariance),
+                'Total compté : ' . $formatMoney((float) $session->closing_cash_counted + (float) $session->closing_card_counted),
+            ]),
+            ...($platforms === [] ? [] : ['---------------------------', 'PLATEFORMES — HORS CAISSE']),
+            ...collect($platforms)->map(fn (array $amounts, string $platform) => strtoupper($platform) . ' : '
+                . $amounts['orders_count'] . ' commande(s) — Net ' . $formatMoney($amounts['net']))->values()->all(),
         ]);
 
         // Report 2: Complimentary meals in this session (strictly separate, zero cash impact)
@@ -71,35 +114,42 @@ class ZReportService
             'SALADAY',
             'FIN DE SERVICE — REPAS OFFERTS',
             'Caisse : ' . $registerName,
-            'Caissier : ' . $cashierName,
             'Session #' . $session->id,
-            'Date : ' . $closedAt->format('d/m/Y H:i'),
+            'Date : ' . $openedAt,
+            'Imprimé le : ' . ($closedAt ?? '—'),
             '---------------------------',
-            'REPAS PERSONNEL',
         ];
-        foreach ($personnelMeals as $m) {
-            $itemsTxt = $m->items->map(fn ($i) => "{$i->quantity}x {$i->product_name}")->implode(', ');
-            $mealLines[] = "{$m->ticket_number} | {$m->beneficiary_name} | {$itemsTxt} | " . number_format((float) $m->indicative_total, 2, ',', ' ') . ' DH';
+        $mealSummaries = [];
+        foreach ([
+            ['Repas Personnel', $personnelMeals, $pValue],
+            ['Repas Famille', $familyMeals, $fValue],
+        ] as [$label, $group, $value]) {
+            if ($group->isEmpty()) {
+                continue;
+            }
+
+            $mealLines[] = mb_strtoupper($label);
+            foreach ($group as $meal) {
+                $items = $meal->items->map(fn ($item) => "{$item->quantity}x {$item->product_name}")->implode(', ');
+                $mealLines[] = "{$meal->ticket_number} | {$meal->beneficiary_name} | {$items} | " . $formatMoney((float) $meal->indicative_total);
+            }
+            $mealLines[] = '';
+            $mealSummaries[] = $label . ' : ' . $group->count() . ' (' . $formatMoney($value) . ')';
         }
-        $mealLines[] = '';
-        $mealLines[] = 'REPAS FAMILLE';
-        foreach ($familyMeals as $m) {
-            $itemsTxt = $m->items->map(fn ($i) => "{$i->quantity}x {$i->product_name}")->implode(', ');
-            $mealLines[] = "{$m->ticket_number} | {$m->beneficiary_name} | {$itemsTxt} | " . number_format((float) $m->indicative_total, 2, ',', ' ') . ' DH';
-        }
-        $mealLines[] = '---------------------------';
-        $mealLines[] = "Repas Personnel : {$pCount} (" . number_format($pValue, 2, ',', ' ') . ' DH)';
-        $mealLines[] = "Repas Famille : {$fCount} (" . number_format($fValue, 2, ',', ' ') . ' DH)';
-        $mealLines[] = "Total repas offerts : {$totalCount}";
-        $mealLines[] = 'Valeur indicative totale : ' . number_format($totalValue, 2, ',', ' ') . ' DH';
-        $mealLines[] = 'MONTANT ENCAISSÉ: 0 DH';
-        $mealLines[] = 'HORS CAISSE';
+        array_push($mealLines, '---------------------------', ...$mealSummaries);
+        array_push($mealLines, "Total repas offerts : {$totalCount}", 'Valeur indicative totale : ' . $formatMoney($totalValue), 'MONTANT ENCAISSÉ: 0 DH', 'HORS CAISSE');
 
         return [
             'customer_sales_report' => [
                 'orders_count' => $ordersCount,
+                'products_sold' => $productsSold->all(),
                 'sales_total' => $salesTotal,
+                'payments' => [
+                    Order::PAYMENT_CASH => ['orders_count' => $cashOrders->count(), 'total' => $cashTotal],
+                    Order::PAYMENT_CARD => ['orders_count' => $cardCount, 'total' => $cardTotal],
+                ],
                 'discounts_total' => $discountsTotal,
+                'platforms' => $platforms,
                 'text' => $salesReportText,
             ],
             'complimentary_meals_report' => [
@@ -110,7 +160,7 @@ class ZReportService
                 'total_count' => $totalCount,
                 'total_indicative_value' => $totalValue,
                 'collected_amount' => 0.00,
-                'text' => implode("\n", $mealLines),
+                'text' => $totalCount > 0 ? implode("\n", $mealLines) : null,
             ],
         ];
     }

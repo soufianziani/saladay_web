@@ -198,20 +198,21 @@
                                     v-for="product in filteredProducts"
                                     :key="product.id"
                                     :data-product-id="product.id"
-                                    @click="addToCart(product)"
+                                    @click="selectProduct(product)"
                                     :class="[
                                         'group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-gray-100 bg-white shadow-xs transition-all hover:border-green-200 hover:shadow-md',
                                         selectedCategory !== null ? 'p-4 hover:-translate-y-0.5' : 'p-2.5',
                                     ]"
                                 >
-                                    <!-- Remove from cart button (top-left) -->
                                     <button
-                                        v-if="getProductQuantity(product.id) > 0"
+                                        v-if="canCustomize(product)"
                                         type="button"
-                                        @click.stop="removeFromCart(product)"
-                                        class="absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow-sm transition-colors hover:bg-red-600"
+                                        aria-label="Personnaliser le produit"
+                                        title="Personnaliser le produit"
+                                        @click.stop="openCustomizeItem({ product, quantity: 1 }, true)"
+                                        class="absolute top-2 left-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-green-100 bg-white text-green-700 hover:bg-green-50"
                                     >
-                                        <X class="h-3.5 w-3.5" />
+                                        <Pencil class="h-4 w-4" />
                                     </button>
 
                                     <!-- Quantity Badge (top-right) -->
@@ -268,7 +269,7 @@
                                             <button
                                                 v-else
                                                 type="button"
-                                                @click.stop="addToCart(product)"
+                                                @click.stop="selectProduct(product)"
                                                 class="flex h-8 w-8 items-center justify-center rounded-full bg-green-600 text-white shadow-xs transition-colors hover:bg-green-700"
                                             >
                                                 <Plus class="h-4 w-4" />
@@ -284,7 +285,7 @@
                                     v-for="product in filteredProducts"
                                     :key="product.id"
                                     :data-product-id="product.id"
-                                    @click="addToCart(product)"
+                                    @click="selectProduct(product)"
                                     class="flex cursor-pointer items-center justify-between rounded-2xl border border-gray-100 bg-white p-3 shadow-xs transition-all hover:border-green-200 hover:shadow-sm"
                                 >
                                     <div class="flex items-center space-x-3">
@@ -307,6 +308,16 @@
 
                                     <div class="flex items-center space-x-3" @click.stop>
                                         <span class="text-base font-extrabold text-green-600">{{ formatPrice(product.price) }}</span>
+                                        <button
+                                            v-if="canCustomize(product)"
+                                            type="button"
+                                            aria-label="Personnaliser le produit"
+                                            title="Personnaliser le produit"
+                                            @click="openCustomizeItem({ product, quantity: 1 }, true)"
+                                            class="flex h-8 w-8 items-center justify-center rounded-full border border-green-100 bg-white text-green-700 hover:bg-green-50"
+                                        >
+                                            <Pencil class="h-4 w-4" />
+                                        </button>
                                         <div v-if="getProductQuantity(product.id) > 0" class="flex items-center space-x-1.5">
                                             <button
                                                 type="button"
@@ -327,7 +338,7 @@
                                         <button
                                             v-else
                                             type="button"
-                                            @click="addToCart(product)"
+                                            @click="selectProduct(product)"
                                             class="flex h-8 w-8 items-center justify-center rounded-full bg-green-600 text-white hover:bg-green-700"
                                         >
                                             <Plus class="h-4 w-4" />
@@ -344,7 +355,7 @@
                     <div class="flex shrink-0 items-stretch gap-2">
                         <!-- Save Order Toggle Card -->
                         <div
-                            @click="openPinModal('save_order')"
+                            @click="activeUser?.role === 'admin' && (saveOrder = !saveOrder)"
                             class="flex min-w-0 flex-1 cursor-pointer items-center justify-between rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-xs transition-colors hover:bg-gray-50/70"
                         >
                             <div class="flex min-w-0 items-center space-x-2.5">
@@ -376,17 +387,6 @@
                             class="flex w-12 shrink-0 items-center justify-center rounded-2xl border border-gray-100 bg-white text-gray-600 shadow-xs transition-colors hover:border-green-200 hover:bg-green-50 hover:text-green-700"
                         >
                             <UserCheck class="h-4 w-4" :class="activeUser ? 'text-green-600' : 'text-gray-500'" />
-                        </button>
-
-                        <!-- Fin de service / Reset Daily Order Number (PIN protected) -->
-                        <button
-                            type="button"
-                            @click="openPinModal('reset_counter')"
-                            :title="t('pos.resetCounterTooltip', { seq: currentDailySeq })"
-                            :aria-label="t('pos.resetCounterAria')"
-                            class="flex w-12 shrink-0 items-center justify-center rounded-2xl border border-gray-100 bg-white text-gray-600 shadow-xs transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                        >
-                            <RotateCcw class="h-4 w-4" />
                         </button>
 
                         <!-- Fullscreen Toggle Button (Icon Only) -->
@@ -431,13 +431,14 @@
                                 </button>
                                 <button
                                     type="button"
-                                    @click="showHeldOrdersModal = true"
-                                    class="relative flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
+                                    class="relative flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
                                     :title="t('pos.heldOrders')"
+                                    :aria-label="t('pos.heldOrders')"
+                                    @click="showHeldOrdersModal = true"
                                 >
                                     <Clock class="h-3.5 w-3.5" />
                                     <span
-                                        v-if="heldOrders.length > 0"
+                                        v-if="heldOrders.length"
                                         class="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
                                     >
                                         {{ heldOrders.length }}
@@ -445,7 +446,8 @@
                                 </button>
                                 <button
                                     type="button"
-                                    @click="showShiftModal = true"
+                                    @click="!openCashSession && (showShiftModal = true)"
+                                    :disabled="Boolean(openCashSession)"
                                     :class="[
                                         'flex h-7 items-center space-x-1 rounded-lg border px-2 text-[11px] font-bold transition-colors',
                                         openCashSession
@@ -459,11 +461,20 @@
                                 </button>
                                 <button
                                     type="button"
-                                    @click="openPinModal('recent_orders')"
+                                    @click="openRecentOrdersModal()"
                                     class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:bg-gray-50"
                                     :title="t('pos.recentOrders')"
                                 >
                                     <History class="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="requestOpenDrawer"
+                                    class="flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100"
+                                    :title="t('pos.openDrawer')"
+                                    :aria-label="t('pos.openDrawer')"
+                                >
+                                    <Lock class="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                     v-if="cart.length > 0"
@@ -573,14 +584,14 @@
                                                 {{ item.product.name }}
                                             </p>
                                             <p class="text-[11px] text-gray-500">
-                                                {{ formatPrice(Number(item.product.price) + (item.extra_price ?? 0)) }} × {{ item.quantity }}
+                                                {{ formatPrice(cartUnitPrice(item)) }} × {{ item.quantity }}
                                             </p>
                                             <p v-if="item.summary" class="truncate text-[10px] font-semibold text-amber-700" :title="item.summary">
                                                 {{ item.summary }}
                                             </p>
                                         </div>
                                         <button
-                                            v-if="(item.product.recipes?.length ?? 0) > 0"
+                                            v-if="canCustomize(item.product)"
                                             type="button"
                                             @click="openCustomizeItem(item)"
                                             :class="[
@@ -614,7 +625,7 @@
                                             </button>
                                         </div>
                                         <span class="w-16 text-right text-xs font-extrabold text-gray-900">
-                                            {{ formatPrice((Number(item.product.price) + (item.extra_price ?? 0)) * item.quantity) }}
+                                            {{ formatPrice(cartUnitPrice(item) * item.quantity) }}
                                         </span>
                                     </div>
                                 </div>
@@ -640,7 +651,7 @@
                                             <img src="/assets/canzi.png" alt="Canzi" class="h-3.5 w-3.5 object-contain" />
                                             <span class="text-[11px] font-bold">Canzi</span>
                                         </div>
-                                        <span class="text-[10px] font-semibold opacity-75">{{ canziDiscountPercentage }}%</span>
+                                        <span class="text-[10px] font-semibold opacity-75">+5 DH</span>
                                     </button>
 
                                     <button
@@ -657,7 +668,7 @@
                                             <img src="/assets/glovo.png" alt="Glovo" class="h-3.5 w-3.5 object-contain" />
                                             <span class="text-[11px] font-bold">Glovo</span>
                                         </div>
-                                        <span class="text-[10px] font-semibold opacity-75">{{ glovoDiscountPercentage }}%</span>
+                                        <span class="text-[10px] font-semibold opacity-75">+50 %</span>
                                     </button>
 
                                     <button
@@ -674,7 +685,7 @@
                                             <img src="/assets/ohay.png" alt="Ohay" class="h-3.5 w-3.5 object-contain" />
                                             <span class="text-[11px] font-bold">Ohay</span>
                                         </div>
-                                        <span class="text-[10px] font-semibold opacity-75">{{ ohayDiscountPercentage }}%</span>
+                                        <span class="text-[10px] font-semibold opacity-75">+5 DH</span>
                                     </button>
 
                                     <button
@@ -687,49 +698,21 @@
                                                 : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
                                         ]"
                                     >
-                                        <div class="flex max-w-full items-center space-x-0.5">
-                                            <Tag class="h-3 w-3 shrink-0" />
-                                            <span class="truncate text-[10px] leading-tight font-bold">{{ t('pos.customDiscount') }}</span>
-                                        </div>
+                                        <span class="min-w-0 text-center text-[9px] leading-tight font-bold">{{ t('pos.customDiscount') }}</span>
                                         <span class="text-[10px] font-semibold opacity-75">{{ customDiscountPercentage }}%</span>
                                     </button>
                                 </div>
 
                                 <!-- Active Discount Percentage Editor -->
                                 <div
-                                    v-if="canziDiscount || glovoDiscount || ohayDiscount || customDiscount"
+                                    v-if="customDiscount"
                                     class="mt-1.5 flex items-center justify-between rounded-xl border border-gray-200 bg-white px-2.5 py-1.5"
                                 >
                                     <span class="text-[11px] font-semibold text-gray-600">
-                                        {{ canziDiscount ? 'Canzi' : glovoDiscount ? 'Glovo' : ohayDiscount ? 'Ohay' : t('pos.customDiscount') }} — {{ t('pos.discountLabel') }}
+                                        {{ t('pos.customDiscount') }} — {{ t('pos.discountLabel') }}
                                     </span>
                                     <div class="flex items-center space-x-1.5">
                                         <input
-                                            v-if="canziDiscount"
-                                            type="number"
-                                            v-model="canziDiscountPercentage"
-                                            class="w-12 rounded-lg border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center text-xs font-bold text-gray-900"
-                                            min="0"
-                                            max="100"
-                                        />
-                                        <input
-                                            v-else-if="glovoDiscount"
-                                            type="number"
-                                            v-model="glovoDiscountPercentage"
-                                            class="w-12 rounded-lg border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center text-xs font-bold text-gray-900"
-                                            min="0"
-                                            max="100"
-                                        />
-                                        <input
-                                            v-else-if="ohayDiscount"
-                                            type="number"
-                                            v-model="ohayDiscountPercentage"
-                                            class="w-12 rounded-lg border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center text-xs font-bold text-gray-900"
-                                            min="0"
-                                            max="100"
-                                        />
-                                        <input
-                                            v-else
                                             type="number"
                                             v-model="customDiscountPercentage"
                                             class="w-12 rounded-lg border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center text-xs font-bold text-gray-900"
@@ -759,8 +742,28 @@
                                 </div>
                             </div>
 
-                            <!-- Amount Received Trigger (Opens Number Keyboard Bottom Sheet) -->
-                            <div>
+                            <p v-if="discountPlatform" class="rounded-xl bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
+                                Paiement via {{ discountPlatform }} · Hors caisse
+                            </p>
+                            <div v-else class="grid grid-cols-2 gap-2" role="group" :aria-label="t('pos.paymentMethod')">
+                                <button
+                                    v-for="method in paymentMethods"
+                                    :key="method.id"
+                                    type="button"
+                                    :aria-pressed="paymentMethod === method.id"
+                                    :disabled="processing"
+                                    :class="[
+                                        'flex items-center justify-center gap-2 rounded-xl border px-2 py-2 text-xs font-bold',
+                                        paymentMethod === method.id ? 'border-green-600 bg-green-600 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
+                                    ]"
+                                    @click="paymentMethod = method.id"
+                                >
+                                    <component :is="method.icon" class="size-4" aria-hidden="true" />
+                                    {{ t(method.label) }}
+                                </button>
+                            </div>
+
+                            <div v-if="!discountPlatform && paymentMethod === 'cash'">
                                 <div class="mb-1 flex items-center justify-between">
                                     <label class="text-xs font-semibold text-gray-700">{{ t('pos.amountReceived') }}</label>
                                     <button
@@ -788,19 +791,12 @@
                                         <span>{{ t('pos.keyboard') }}</span>
                                     </span>
                                 </button>
-
-                                <!-- Quick Amount Chips -->
                                 <div class="mt-1.5 grid grid-cols-5 gap-1">
                                     <button
                                         type="button"
                                         :disabled="total <= 0"
-                                        @click="amountReceived = Math.ceil(total)"
-                                        :class="[
-                                            'rounded-lg border py-1.5 text-[11px] font-bold transition-colors disabled:opacity-40',
-                                            total > 0 && amountReceived === Math.ceil(total)
-                                                ? 'border-green-600 bg-green-600 text-white'
-                                                : 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100',
-                                        ]"
+                                        class="rounded-lg border border-green-200 bg-green-50 px-1 py-1.5 text-[11px] font-bold text-green-700 hover:bg-green-100 disabled:opacity-40"
+                                        @click="amountReceived = total"
                                     >
                                         {{ t('pos.exactAmount') }}
                                     </button>
@@ -808,13 +804,11 @@
                                         v-for="amount in [50, 100, 200, 500]"
                                         :key="amount"
                                         type="button"
-                                        @click="amountReceived = amount"
                                         :class="[
-                                            'rounded-lg border py-1.5 text-[11px] font-bold transition-colors',
-                                            amountReceived === amount
-                                                ? 'border-green-600 bg-green-600 text-white'
-                                                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100',
+                                            'rounded-lg border py-1.5 text-[11px] font-bold',
+                                            amountReceived === amount ? 'border-green-600 bg-green-600 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100',
                                         ]"
+                                        @click="amountReceived = amount"
                                     >
                                         {{ amount }}
                                     </button>
@@ -823,7 +817,7 @@
 
                             <!-- Change / Insufficient Status -->
                             <div
-                                v-if="amountReceived > 0"
+                                v-if="!discountPlatform && paymentMethod === 'cash' && amountReceived > 0"
                                 :class="[
                                     'flex items-center justify-between rounded-xl px-3 py-1.5 text-xs font-semibold',
                                     change >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600',
@@ -837,6 +831,9 @@
                                     {{ formatPrice(Math.abs(change)) }}
                                 </span>
                             </div>
+                            <p v-if="!discountPlatform && paymentMethod === 'card'" class="rounded-xl bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
+                                {{ t('pos.confirmCardPayment') }}
+                            </p>
 
                             <!-- Mandatory Shift Warning -->
                             <div
@@ -875,81 +872,6 @@
             </main>
         </div>
 
-        <!-- Success Modal -->
-        <div v-if="showSuccessModal" class="fixed inset-0 z-50 transition-opacity duration-300 ease-out">
-            <div class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 flex items-center justify-center p-4">
-                <div class="w-full max-w-lg rounded-2xl bg-white shadow-xl">
-                    <div class="relative p-6 sm:p-8">
-                        <button @click="closeSuccessModal" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
-                            <X class="h-5 w-5" />
-                        </button>
-                        <div class="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-green-100">
-                            <Check class="h-6 w-6 text-green-600" />
-                        </div>
-                        <h3 class="mb-4 text-center text-lg font-semibold text-gray-900">{{ t('pos.orderComplete') }}</h3>
-                        <div class="mb-4 max-h-48 overflow-y-auto border-b border-gray-100 pb-4">
-                            <div v-for="item in orderDetails?.orderItems" :key="item.id" class="mb-1.5 flex justify-between text-sm">
-                                <span class="text-gray-700">{{ item.product.affichage_name || item.product.name }} × {{ item.quantity }}</span>
-                                <span class="font-medium">{{ formatPrice(item.price) }}</span>
-                            </div>
-                        </div>
-                        <div class="space-y-2 text-sm">
-                            <div class="flex justify-between rounded-lg bg-green-50 p-2.5 font-semibold text-gray-900">
-                                <span>{{ t('common.total') }}</span>
-                                <span>{{ formatPrice(orderDetails?.total) }}</span>
-                            </div>
-                            <div v-if="(orderDetails?.discount ?? 0) > 0" class="flex justify-between text-green-600">
-                                <span>{{ t('pos.discountApplied') }}</span>
-                                <span class="font-medium">-{{ formatPrice(orderDetails?.discount) }}</span>
-                            </div>
-                            <div class="flex justify-between text-gray-600">
-                                <span>{{ t('pos.amountReceived') }}</span>
-                                <span class="font-medium text-gray-900">{{ formatPrice(orderDetails?.mnt_recu) }}</span>
-                            </div>
-                            <div class="flex justify-between text-green-600">
-                                <span>{{ t('pos.change') }}</span>
-                                <span class="font-medium">{{ formatPrice(orderDetails?.mnt_rendu) }}</span>
-                            </div>
-                            <div v-if="lastPrintResult" class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-2 text-xs">
-                                <span :class="lastPrintResult.customer_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
-                                    Ticket Client : {{ lastPrintResult.customer_status }}
-                                </span>
-                                <span :class="lastPrintResult.kitchen_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
-                                    Bon Cuisine : {{ lastPrintResult.kitchen_status }}
-                                </span>
-                            </div>
-                        </div>
-                        <div class="mt-6 grid grid-cols-3 gap-2.5">
-                            <button
-                                type="button"
-                                @click="printReceipt"
-                                class="flex items-center justify-center rounded-xl bg-blue-600 px-3 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 sm:text-sm"
-                            >
-                                <Printer class="mr-1.5 h-4 w-4 shrink-0" />
-                                {{ t('pos.printReceipt') }}
-                            </button>
-                            <button
-                                type="button"
-                                @click="openPinModal('open_drawer')"
-                                class="flex items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-semibold text-amber-800 shadow-xs transition-colors hover:bg-amber-100 active:scale-95 sm:text-sm"
-                            >
-                                <Lock class="mr-1.5 h-4 w-4 shrink-0" />
-                                {{ t('pos.openDrawer') }}
-                            </button>
-                            <button
-                                type="button"
-                                @click="closeSuccessModal"
-                                class="flex items-center justify-center rounded-xl bg-green-600 px-3 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-green-700 sm:text-sm"
-                            >
-                                {{ t('pos.newOrder') }}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Cart Modal -->
         <div v-if="showCartModal" class="fixed inset-0 z-50 transition-opacity duration-300 ease-out">
             <div class="absolute inset-0 bg-black/30 backdrop-blur-sm" @click="showCartModal = false"></div>
@@ -982,7 +904,7 @@
                                     </div>
                                     <div>
                                         <h3 class="text-sm font-semibold text-gray-900">{{ item.product.name }}</h3>
-                                        <p class="text-xs text-gray-500">{{ formatPrice(item.product.price) }}</p>
+                                        <p class="text-xs text-gray-500">{{ formatPrice(cartUnitPrice(item)) }}</p>
                                     </div>
                                 </div>
 
@@ -1100,7 +1022,7 @@
                         class="rounded-xl border border-gray-100 bg-gray-50 p-3"
                     >
                         <div class="mb-1 flex items-center justify-between">
-                            <span class="text-xs font-bold text-gray-900">{{ t('pos.orderNumber') }}{{ ord.daily_number || ord.id }}</span>
+                            <span class="text-xs font-bold text-gray-900">{{ ord.discount_platform ? `${ord.discount_platform.toUpperCase()} · ` : '' }}{{ t('pos.orderNumber') }}{{ ord.daily_number || ord.id }}</span>
                             <span class="text-xs font-extrabold text-green-600">{{ formatPrice(ord.total) }}</span>
                         </div>
                         <p class="mb-2 truncate text-[11px] text-gray-500">
@@ -1303,15 +1225,7 @@
                             <Lock class="h-4 w-4" />
                         </div>
                         <h3 class="text-base font-bold text-gray-900">
-                            {{
-                                pinAction === 'save_order'
-                                    ? 'Code PIN Database'
-                                    : pinAction === 'reset_counter'
-                                      ? 'Fin de Service (PIN)'
-                                      : pinAction === 'recent_orders'
-                                        ? 'Reprendre Commande (PIN)'
-                                        : 'Code PIN Caisse'
-                            }}
+                            Code PIN du tiroir
                         </h3>
                     </div>
                     <button
@@ -1428,27 +1342,6 @@
                         </div>
                     </div>
 
-                    <!-- Quick Amount Chips -->
-                    <div class="mb-3 grid grid-cols-5 gap-1.5">
-                        <button
-                            type="button"
-                            :disabled="total <= 0"
-                            @click="setQuickNumpadAmount(Math.ceil(total))"
-                            class="rounded-xl border border-green-200 bg-green-50 py-2 text-xs font-bold text-green-700 transition-colors hover:bg-green-100 disabled:opacity-40"
-                        >
-                            Exact
-                        </button>
-                        <button
-                            v-for="amount in [20, 50, 100, 200]"
-                            :key="amount"
-                            type="button"
-                            @click="setQuickNumpadAmount(amount)"
-                            class="rounded-xl border border-gray-200 bg-white py-2 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-50"
-                        >
-                            {{ amount }}
-                        </button>
-                    </div>
-
                     <!-- Numeric Keypad -->
                     <div class="grid grid-cols-3 gap-2">
                         <button
@@ -1502,20 +1395,18 @@
             @confirm="applyItemCustomization"
         />
 
-        <!-- Cashier Shift Open / Close & Two End-of-Service Reports Modal -->
+        <!-- Cash register opening -->
         <div
-            v-if="showShiftModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            v-if="showShiftModal && !openCashSession"
+            class="fixed inset-0 z-[55] flex items-center justify-center p-4"
             @keydown.esc.prevent
         >
-            <div class="fixed inset-0 bg-black/55 backdrop-blur-xs" @click="!needsOpenShift && !endOfServiceReports && (showShiftModal = false)"></div>
+            <div class="fixed inset-0 bg-black/55 backdrop-blur-xs" @click="!needsOpenShift && !shiftBusy && (showShiftModal = false)"></div>
             <div class="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
                 <div class="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-                    <h3 class="text-base font-extrabold text-gray-900">
-                        {{ endOfServiceReports ? 'Rapports de Fin de Service' : openCashSession ? `Session Ouverte #${openCashSession.id}` : 'Ouvrir Session de Caisse' }}
-                    </h3>
+                    <h3 class="text-base font-extrabold text-gray-900">{{ t('auth.openCashRegister') }}</h3>
                     <button
-                        v-if="!needsOpenShift && !endOfServiceReports"
+                        v-if="!needsOpenShift && !shiftBusy"
                         type="button"
                         @click="showShiftModal = false"
                         class="rounded-full p-1.5 text-gray-400 hover:bg-gray-100"
@@ -1525,124 +1416,28 @@
                 </div>
 
                 <div class="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
-                    <template v-if="endOfServiceReports">
-                        <div v-if="endOfServicePrintResult" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs">
-                            <span :class="endOfServicePrintResult.sales_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
-                                Ticket 1 (Fin de Caisse) : {{ endOfServicePrintResult.sales_status || '—' }}
-                            </span>
-                            <span :class="endOfServicePrintResult.complimentary_status === 'failed' ? 'font-bold text-red-600' : 'font-semibold text-green-700'">
-                                Ticket 2 (Repas Offerts) : {{ endOfServicePrintResult.complimentary_status || '—' }}
-                            </span>
-                        </div>
-                        <p
-                            v-if="endOfServicePrintResult?.sales_error || endOfServicePrintResult?.complimentary_error"
-                            class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
-                        >
-                            {{ endOfServicePrintResult.sales_error || endOfServicePrintResult.complimentary_error }}
-                        </p>
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <div class="rounded-2xl border border-gray-200 bg-gray-50 p-4">
-                                <h4 class="mb-2 text-xs font-extrabold text-gray-700 uppercase">1. FIN DE CAISSE — CUSTOMER SALES</h4>
-                                <pre class="whitespace-pre-wrap font-mono text-[11px] text-gray-800">{{ endOfServiceReports.customer_sales_report?.text }}</pre>
-                            </div>
-                            <div class="rounded-2xl border border-green-200 bg-green-50/50 p-4">
-                                <h4 class="mb-2 text-xs font-extrabold text-green-800 uppercase">2. FIN DE SERVICE — REPAS OFFERTS</h4>
-                                <pre class="whitespace-pre-wrap font-mono text-[11px] text-gray-800">{{ endOfServiceReports.complimentary_meals_report?.text }}</pre>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                            <button
-                                type="button"
-                                :disabled="printingReportBusy"
-                                @click="printClosedShiftReports('sales')"
-                                class="rounded-xl border border-gray-200 bg-white py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                            >
-                                Imprimer Fin de Caisse
-                            </button>
-                            <button
-                                type="button"
-                                :disabled="printingReportBusy"
-                                @click="printClosedShiftReports('complimentary')"
-                                class="rounded-xl border border-gray-200 bg-white py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                            >
-                                Imprimer Repas Personnel & Famille
-                            </button>
-                            <button
-                                type="button"
-                                :disabled="printingReportBusy"
-                                @click="printClosedShiftReports('both')"
-                                class="rounded-xl border border-blue-200 bg-blue-50 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
-                            >
-                                Imprimer les 2 tickets
-                            </button>
-                        </div>
-                        <button
-                            type="button"
-                            :disabled="shiftBusy"
-                            @click="finishShiftClosureAndLogout"
-                            class="w-full rounded-xl bg-green-600 py-2.5 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50"
-                        >
-                            Fermer
-                        </button>
-                    </template>
-
-                    <template v-else-if="!openCashSession">
+                    <form class="space-y-4" @submit.prevent="openCashShift">
                         <p v-if="needsOpenShift" class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-800">
                             Veuillez ouvrir votre caisse avant de valider une commande.
                         </p>
                         <p v-if="shiftError" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
                             {{ shiftError }}
                         </p>
-                        <div>
-                            <label class="mb-1 block text-xs font-bold text-gray-700">Fond de caisse initial (DH)</label>
-                            <input
-                                v-model="shiftFloatInput"
-                                type="number"
-                                min="0"
-                                step="0.5"
-                                placeholder="Saisir le montant réel (ex: 1000)"
-                                class="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm font-bold focus:border-green-500 focus:outline-none"
-                            />
-                        </div>
+                        <CashAmountInput v-model="shiftFloatInput" :label="t('auth.openingFloat') + ' (DH)'" :disabled="shiftBusy" />
                         <button
-                            type="button"
-                            :disabled="shiftBusy"
-                            @click="openCashShift"
+                            type="submit"
+                            :disabled="shiftBusy || !validShiftFloat"
                             class="w-full rounded-xl bg-green-600 py-2.5 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50"
                         >
-                            {{ shiftBusy ? '...' : 'Ouvrir la session' }}
+                            {{ shiftBusy ? t('common.loading') : t('auth.openCashRegister') }}
                         </button>
-                    </template>
-
-                    <template v-else>
-                        <div class="rounded-xl bg-gray-50 p-3 text-xs text-gray-700">
-                            Fond initial : <strong>{{ Number(openCashSession.opening_float).toFixed(2) }} DH</strong>
-                        </div>
-                        <div>
-                            <label class="mb-1 block text-xs font-bold text-gray-700">Montant compté en caisse (DH)</label>
-                            <input
-                                v-model.number="shiftClosingCounted"
-                                type="number"
-                                min="0"
-                                step="0.5"
-                                class="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm font-bold focus:border-green-500 focus:outline-none"
-                            />
-                        </div>
-                        <button
-                            type="button"
-                            :disabled="shiftBusy"
-                            @click="closeCashShift"
-                            class="w-full rounded-xl bg-red-600 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
-                        >
-                            {{ shiftBusy ? '...' : 'Clôturer la session & Générer les 2 rapports' }}
-                        </button>
-                    </template>
+                    </form>
                 </div>
             </div>
         </div>
 
         <!-- Error Alert -->
-        <div v-if="errorMessage" class="fixed right-4 bottom-4 z-50 rounded-xl border-l-4 border-red-500 bg-red-50 p-4 shadow-md">
+        <div v-if="errorMessage" class="fixed right-4 bottom-4 z-[60] rounded-xl border-l-4 border-red-500 bg-red-50 p-4 shadow-md">
             <div class="flex items-center">
                 <AlertCircle class="h-5 w-5 text-red-500" />
                 <p class="ml-3 text-sm text-red-700">{{ errorMessage }}</p>
@@ -1655,18 +1450,22 @@
 </template>
 
 <script setup lang="ts">
+import CashAmountInput from '@/components/CashAmountInput.vue';
 import ItemCustomizationModal from '@/components/ItemCustomizationModal.vue';
 import LocaleSwitcher from '@/components/LocaleSwitcher.vue';
 import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
+import { formatTicketDate, pcLocalDateTime, ticketClockHeaders } from '@/lib/ticket-clock';
+import { isCashAmount, normalizeCountedCash } from '@/types/cash-count';
 import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
     AlertCircle,
+    Banknote,
     Calculator,
-    Check,
     CheckCircle2,
     Clock,
+    CreditCard,
     Database,
     Delete,
     History,
@@ -1678,16 +1477,14 @@ import {
     Maximize2,
     Minimize2,
     Minus,
+    Pencil,
     PauseCircle,
     Phone,
     Plus,
-    Printer,
-    RotateCcw,
     Search,
     ShoppingBag,
     ShoppingCart,
     SlidersHorizontal,
-    Tag,
     Trash2,
     UserCheck,
     UtensilsCrossed,
@@ -1714,6 +1511,7 @@ interface Product {
     category_id?: number;
     category?: Category;
     recipes?: any[];
+    customization_options?: { side_sauce: boolean; offered_fries: boolean; sauce_mode: string; supplements: boolean; paid_sauce_pot?: boolean };
 }
 
 interface CartItem {
@@ -1725,6 +1523,8 @@ interface CartItem {
         selected_sauce_ids: number[];
         extra_cheddar: boolean;
         supplement_product_ids?: number[];
+        side_sauce_id?: number | null;
+        without_side_fries?: boolean;
     };
     extra_price?: number;
     summary?: string;
@@ -1733,11 +1533,13 @@ interface CartItem {
 interface OrderDetails {
     id: number | string;
     daily_number?: number;
+    offered_fries_quantity?: number;
+    payment_method?: 'cash' | 'card' | 'platform';
     total: number;
     mnt_recu: number;
     mnt_rendu: number;
     discount: number;
-    discount_type?: string;
+    discount_platform?: string | null;
     created_at?: string;
     orderItems: {
         id: number;
@@ -1748,9 +1550,6 @@ interface OrderDetails {
     }[];
 }
 
-const canziDiscountPercentage = ref(15);
-const glovoDiscountPercentage = ref(33);
-const ohayDiscountPercentage = ref(20);
 const customDiscountPercentage = ref(0);
 const customDiscount = ref(false);
 
@@ -1774,7 +1573,7 @@ const props = defineProps<{
     posEmployees?: PosEmployee[];
     cashRegisters?: CashRegisterItem[];
     activeCashRegister?: CashRegisterItem | null;
-    openCashSession?: { id: number; user_id: number; cash_register_id?: number | null; status: string; opening_float: number | string } | null;
+    openCashSession?: { id: number; user_id: number; cash_register_id?: number | null; status: string; opening_float: number | string; opened_at: string } | null;
 }>();
 const saucesList = computed(() => props.sauces ?? []);
 const supplementsList = computed(() => props.supplements ?? []);
@@ -1782,14 +1581,10 @@ const cashRegistersList = computed(() => props.cashRegisters ?? []);
 const activeCashRegister = ref<CashRegisterItem | null>(props.activeCashRegister ?? null);
 const openCashSession = ref(props.openCashSession ?? null);
 const showShiftModal = ref(false);
-const shiftFloatInput = ref<string>('');
-const shiftClosingCounted = ref(0);
+const shiftFloatInput = ref('');
+const validShiftFloat = computed(() => isCashAmount(normalizeCountedCash(shiftFloatInput.value)));
 const shiftBusy = ref(false);
 const shiftError = ref('');
-const endOfServiceReports = ref<any | null>(null);
-const endOfServicePrintResult = ref<any | null>(null);
-const closedSessionId = ref<number | null>(null);
-const printingReportBusy = ref(false);
 const showCustomizeModal = ref(false);
 const customizingItem = ref<CartItem | null>(null);
 
@@ -1809,9 +1604,7 @@ watch(
 watch(
     [() => activeUser.value?.id, () => openCashSession.value, () => requirePosAuth.value],
     ([userId, session, reqAuth]) => {
-        if (reqAuth && userId && !session && !endOfServiceReports.value) {
-            showShiftModal.value = true;
-        }
+        showShiftModal.value = Boolean(reqAuth && userId && !session);
     },
     { immediate: true },
 );
@@ -1841,18 +1634,18 @@ const viewMode = ref<'grid' | 'list'>('grid');
 const categoriesScrollRef = ref<HTMLElement | null>(null);
 const cart = ref<CartItem[]>([]);
 const amountReceived = ref<number>(0);
-const showSuccessModal = ref<boolean>(false);
-const lastPrintResult = ref<{ customer_status: string; kitchen_status: string } | null>(null);
+const paymentMethods = [
+    { id: 'cash', label: 'pos.cashPayment', icon: Banknote },
+    { id: 'card', label: 'pos.cardPayment', icon: CreditCard },
+] as const;
+const paymentMethod = ref<(typeof paymentMethods)[number]['id']>('cash');
 const showCartModal = ref<boolean>(false);
 const showNumpadSheet = ref<boolean>(false);
 const numpadInput = ref<string>('');
 const isFullscreen = ref<boolean>(false);
-const isPrinting = ref<boolean>(false);
 const showCaissePinModal = ref<boolean>(false);
-const pinAction = ref<'open_drawer' | 'save_order' | 'reset_counter' | 'recent_orders'>('open_drawer');
 const caissePinInput = ref<string>('');
 const caissePinError = ref<string>('');
-const orderDetails = ref<OrderDetails | null>(null);
 const processing = ref<boolean>(false);
 const errorMessage = ref<string>('');
 const canziDiscount = ref<boolean>(false);
@@ -1870,6 +1663,7 @@ interface HeldOrder {
     total: number;
     orderType: 'sur_place' | 'emporter';
     clientPhone: string;
+    platform?: 'Canzi' | 'Glovo' | 'Ohay' | null;
 }
 
 const HELD_ORDERS_KEY = 'saladay_held_orders';
@@ -1920,38 +1714,38 @@ const filteredProducts = computed(() => {
     );
 });
 
-const subtotal = computed(() => {
-    return cart.value.reduce((sum: number, item: CartItem) => sum + (Number(item.product.price) + (item.extra_price ?? 0)) * item.quantity, 0);
-});
+const cartUnitPrice = (item: CartItem) => {
+    const cents = Math.round((Number(item.product.price) + (item.extra_price ?? 0)) * 100);
+    if (discountPlatform.value === 'Glovo') {
+        const halfCents = cents * 3;
+        return (Math.ceil(halfCents / 2) - (halfCents % 200 === 100 ? 50 : 0)) / 100;
+    }
+    return (cents + (discountPlatform.value ? 500 : 0)) / 100;
+};
+
+const subtotal = computed(() => cart.value.reduce((sum, item) => sum + cartUnitPrice(item) * item.quantity, 0));
 
 const totalCartItems = computed(() => {
     return cart.value.reduce((sum: number, item: CartItem) => sum + item.quantity, 0);
 });
 
-const discountAmount = computed(() => {
-    if (canziDiscount.value) {
-        return (subtotal.value * canziDiscountPercentage.value) / 100;
-    } else if (glovoDiscount.value) {
-        return (subtotal.value * glovoDiscountPercentage.value) / 100;
-    } else if (ohayDiscount.value) {
-        return (subtotal.value * ohayDiscountPercentage.value) / 100;
-    } else if (customDiscount.value) {
-        return (subtotal.value * customDiscountPercentage.value) / 100;
-    }
-    return 0;
-});
+const discountAmount = computed(() => customDiscount.value ? subtotal.value * customDiscountPercentage.value / 100 : 0);
 
-const total = computed(() => subtotal.value - discountAmount.value);
+const total = computed(() => {
+    const cents = (value: number) => Math.round(value * 100 + Math.abs(value) * Number.EPSILON * 100);
+    return Math.max(0, cents(subtotal.value) - cents(discountAmount.value)) / 100;
+});
 
 const change = computed(() => amountReceived.value - total.value);
 
-const canSubmitOrder = computed(() => cart.value.length > 0 && amountReceived.value >= total.value && !needsOpenShift.value);
+const canSubmitOrder = computed(() =>
+    cart.value.length > 0 && !needsOpenShift.value && (Boolean(discountPlatform.value) || paymentMethod.value === 'card' || amountReceived.value >= total.value),
+);
 
-const activeDiscountType = computed(() => {
-    if (canziDiscount.value) return `Canzi (${canziDiscountPercentage.value}%)`;
-    if (glovoDiscount.value) return `Glovo (${glovoDiscountPercentage.value}%)`;
-    if (ohayDiscount.value) return `Ohay (${ohayDiscountPercentage.value}%)`;
-    if (customDiscount.value) return `Custom (${customDiscountPercentage.value}%)`;
+const discountPlatform = computed(() => {
+    if (canziDiscount.value) return 'Canzi';
+    if (glovoDiscount.value) return 'Glovo';
+    if (ohayDiscount.value) return 'Ohay';
     return null;
 });
 
@@ -2009,45 +1803,30 @@ const selectOrderType = (type: 'sur_place' | 'emporter') => {
     }
 };
 
-const printReceipt = () => {
-    if (!orderDetails.value) {
-        showError('Order details are not available for printing');
-        return;
+const printTemporaryReceipt = (order: OrderDetails) => {
+    const items = order.orderItems.map((item) => ({
+        name: item.product.affichage_name || item.product.name,
+        quantity: item.quantity,
+        price: Number(item.price),
+    }));
+    const fries = order.offered_fries_quantity ?? 0;
+    if (fries > 0) {
+        items.push({ name: 'Frites offertes', quantity: fries, price: 0 });
     }
-    if (isPrinting.value) return;
-    isPrinting.value = true;
-    setTimeout(() => {
-        isPrinting.value = false;
-    }, 600);
-
-    const discountPlatform = canziDiscount.value
-        ? 'Canzi'
-        : glovoDiscount.value
-          ? 'Glovo'
-          : ohayDiscount.value
-            ? 'Ohay'
-            : null;
-
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const formattedDate = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 
     axios
         .post('/customer-order/direct-print', {
-            items: orderDetails.value.orderItems.map((item) => ({
-                name: item.product.affichage_name || item.product.name,
-                quantity: item.quantity,
-                price: Number(item.price),
-            })),
-            subtotal: Number(orderDetails.value.total) + Number(orderDetails.value.discount ?? 0),
-            discount: Number(orderDetails.value.discount ?? 0),
-            total: Number(orderDetails.value.total),
-            amount_received: Number(orderDetails.value.mnt_recu),
-            change: Number(orderDetails.value.mnt_rendu),
-            date: formattedDate,
-            discount_platform: discountPlatform,
+            items,
+            subtotal: Number(order.total) + Number(order.discount ?? 0),
+            discount: Number(order.discount ?? 0),
+            total: Number(order.total),
+            amount_received: Number(order.mnt_recu),
+            change: Number(order.mnt_rendu),
+            date: formatTicketDate(),
+            payment_method: order.payment_method,
+            discount_platform: order.discount_platform ?? null,
             client_phone: orderType.value === 'emporter' && clientPhone.value.trim() ? clientPhone.value.trim() : null,
-            order_id: orderDetails.value.daily_number ?? currentDailySeq.value,
+            order_id: order.daily_number ?? currentDailySeq.value,
             order_type: orderType.value,
         })
         .then((printResponse) => {
@@ -2063,26 +1842,19 @@ const printReceipt = () => {
 
 const getProductCategoryId = (product: Product): number | undefined => product.category_id ?? product.category?.id;
 
+const insertCartItem = (item: CartItem) => {
+    const category = getProductCategoryId(item.product);
+    const index = category === undefined ? -1 : cart.value.map((entry) => getProductCategoryId(entry.product)).lastIndexOf(category);
+    if (index === -1) cart.value.push(item);
+    else cart.value.splice(index + 1, 0, item);
+};
+
 const addToCart = (product: Product) => {
     const existingItem = cart.value.find((item: CartItem) => item.product.id === product.id && !item.customizations);
     if (existingItem) {
         existingItem.quantity++;
     } else {
-        const catId = getProductCategoryId(product);
-        let insertIndex = -1;
-        if (catId !== undefined) {
-            for (let i = cart.value.length - 1; i >= 0; i--) {
-                if (getProductCategoryId(cart.value[i].product) === catId) {
-                    insertIndex = i + 1;
-                    break;
-                }
-            }
-        }
-        if (insertIndex !== -1) {
-            cart.value.splice(insertIndex, 0, { product, quantity: 1 });
-        } else {
-            cart.value.push({ product, quantity: 1 });
-        }
+        insertCartItem({ product, quantity: 1 });
     }
     animateProduct(product.id);
 };
@@ -2095,23 +1867,32 @@ const animateProduct = (productId: number) => {
     }
 };
 
-const openCustomizeItem = (item: CartItem) => {
+const canCustomize = (product: Product) => {
+    const options = product.customization_options;
+    return Boolean(options ? options.side_sauce || options.supplements || options.sauce_mode !== 'none'
+        : product.recipes?.some((recipe) => recipe.is_removable));
+};
+const addingCustomizedProduct = ref(false);
+const openCustomizeItem = (item: CartItem, adding = false) => {
+    addingCustomizedProduct.value = adding;
     customizingItem.value = item;
     showCustomizeModal.value = true;
 };
-
-const openCashShift = async () => {
-    shiftError.value = '';
-    const raw = String(shiftFloatInput.value ?? '').trim();
-    const amount = Number(raw);
-    if (raw === '' || Number.isNaN(amount) || amount < 0) {
-        shiftError.value = 'Veuillez saisir un fond de caisse valide (0 ou plus).';
+const selectProduct = (product: Product) => {
+    if (product.customization_options?.paid_sauce_pot) {
+        openCustomizeItem({ product, quantity: 1 }, true);
         return;
     }
+    addToCart(product);
+};
+
+const openCashShift = async () => {
+    if (shiftBusy.value || !validShiftFloat.value) return;
+    shiftError.value = '';
 
     shiftBusy.value = true;
     try {
-        const res = await axios.post('/pos/shifts/open', { opening_float: amount });
+        const res = await axios.post('/pos/shifts/open', { opening_float: normalizeCountedCash(shiftFloatInput.value) }, { headers: ticketClockHeaders() });
         if (res.data?.success) {
             openCashSession.value = res.data.session;
             shiftFloatInput.value = '';
@@ -2127,68 +1908,6 @@ const openCashShift = async () => {
     }
 };
 
-const closeCashShift = async () => {
-    shiftBusy.value = true;
-    try {
-        const res = await axios.post('/pos/shifts/close', { closing_cash_counted: shiftClosingCounted.value });
-        if (res.data?.success) {
-            closedSessionId.value = res.data.session?.id ?? null;
-            openCashSession.value = null;
-            endOfServiceReports.value = res.data.reports;
-            endOfServicePrintResult.value = res.data.print_result ?? null;
-            if (res.data.print_result?.sales_status === 'failed' || res.data.print_result?.complimentary_status === 'failed') {
-                showError('Session clôturée, mais un ticket de fin de service n\'a pas pu être imprimé.');
-            }
-        }
-    } catch (e: any) {
-        showError(e.response?.data?.message || 'Erreur clôture de caisse');
-    } finally {
-        shiftBusy.value = false;
-    }
-};
-
-const printClosedShiftReports = async (reportType: 'sales' | 'complimentary' | 'both') => {
-    if (!closedSessionId.value || printingReportBusy.value) return;
-    printingReportBusy.value = true;
-    try {
-        const res = await axios.post(`/pos/shifts/${closedSessionId.value}/print-reports`, { report_type: reportType });
-        if (res.data?.success && res.data.print_result) {
-            endOfServicePrintResult.value = {
-                ...(endOfServicePrintResult.value ?? {}),
-                ...Object.fromEntries(
-                    Object.entries(res.data.print_result).filter(([, v]) => v !== null),
-                ),
-            };
-        }
-    } catch (e: any) {
-        showError(e.response?.data?.message || 'Erreur impression rapport');
-    } finally {
-        printingReportBusy.value = false;
-    }
-};
-
-const finishShiftClosureAndLogout = async () => {
-    shiftBusy.value = true;
-    try {
-        await axios.post('/pos/logout');
-    } catch {
-        // Proceed to reset frontend POS state and return to register selection
-    } finally {
-        openCashSession.value = null;
-        activeCashRegister.value = null;
-        cart.value = [];
-        amountReceived.value = 0;
-        endOfServiceReports.value = null;
-        endOfServicePrintResult.value = null;
-        closedSessionId.value = null;
-        showShiftModal.value = false;
-        selectedRegister.value = null;
-        selectedEmployee.value = null;
-        shiftBusy.value = false;
-        router.visit('/customer-order');
-    }
-};
-
 const canReprintCustomerOrder = (ord: any) => {
     if (activeUser.value?.role === 'admin') return true;
     return Boolean(openCashSession.value && ord.cash_session_id === openCashSession.value.id);
@@ -2196,7 +1915,7 @@ const canReprintCustomerOrder = (ord: any) => {
 
 const reprintOrderTicket = async (orderId: number, ticketType: 'customer' | 'kitchen') => {
     try {
-        const res = await axios.post(`/customer-order/${orderId}/reprint`, { ticket_type: ticketType });
+        const res = await axios.post(`/customer-order/${orderId}/reprint`, { ticket_type: ticketType }, { headers: ticketClockHeaders() });
         if (res.data?.success) {
             showRecentOrdersModal.value = false;
         } else {
@@ -2213,6 +1932,8 @@ const applyItemCustomization = (payload: {
     selected_sauce_ids: number[];
     extra_cheddar: boolean;
     supplement_product_ids: number[];
+    side_sauce_id: number | null;
+    without_side_fries: boolean;
     extra_price: number;
     summary: string;
 }) => {
@@ -2223,9 +1944,15 @@ const applyItemCustomization = (payload: {
         selected_sauce_ids: payload.selected_sauce_ids,
         extra_cheddar: payload.extra_cheddar,
         supplement_product_ids: payload.supplement_product_ids,
+        side_sauce_id: payload.side_sauce_id,
+        without_side_fries: payload.without_side_fries,
     };
     customizingItem.value.extra_price = payload.extra_price;
     customizingItem.value.summary = payload.summary;
+    if (addingCustomizedProduct.value) {
+        insertCartItem(customizingItem.value);
+        animateProduct(customizingItem.value.product.id);
+    }
     showCustomizeModal.value = false;
     customizingItem.value = null;
 };
@@ -2257,12 +1984,6 @@ const generateClientRequestId = (): string => {
     return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 };
 
-const getPcLocalDateTimeString = (): string => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-};
-
 const submitOrder = async () => {
     if (!canSubmitOrder.value || processing.value) return;
 
@@ -2271,7 +1992,6 @@ const submitOrder = async () => {
     }
 
     const discount = discountAmount.value;
-    const discountType = activeDiscountType.value;
     const payload = {
         items: cart.value.map((item: CartItem) => ({
             product_id: item.product.id,
@@ -2279,34 +1999,41 @@ const submitOrder = async () => {
             customizations: item.customizations ?? null,
         })),
         discount: discount,
-        discount_type: discountType,
-        mnt_recu: amountReceived.value,
+        discount_platform: discountPlatform.value,
+        payment_method: discountPlatform.value ? 'platform' : paymentMethod.value,
+        mnt_recu: !discountPlatform.value && paymentMethod.value === 'cash' ? amountReceived.value : undefined,
         save_order: saveOrder.value,
         editing_order_id: editingOrderId.value,
+        active_cash_session_id: openCashSession.value?.id,
+        active_cash_register_id: openCashSession.value?.cash_register_id,
         client_request_id: pendingClientRequestId.value,
-        client_local_datetime: getPcLocalDateTimeString(),
+        client_local_datetime: pcLocalDateTime(),
     };
 
     try {
         processing.value = true;
-        const response = await axios.post('/customer-order', payload, { timeout: 25000 });
+        const response = await axios.post('/customer-order', payload, { timeout: 45000 });
 
         if (response.data.success) {
             if (typeof response.data.daily_number === 'number') {
                 currentDailySeq.value = response.data.daily_number;
             }
-            orderDetails.value = {
-                ...response.data.order,
-                daily_number: response.data.daily_number ?? currentDailySeq.value,
-            };
-            lastPrintResult.value = response.data.print_result ?? null;
-            if (lastPrintResult.value?.kitchen_status === 'failed') {
-                showError('Ticket client envoyé, mais échec impression Bon de Cuisine (vérifiez l\'imprimante).');
-            } else if (lastPrintResult.value?.customer_status === 'failed') {
-                showError('Commande enregistrée, mais échec impression Ticket Client.');
+            if (response.data.saved_to_database === false) {
+                printTemporaryReceipt({ ...response.data.order, daily_number: currentDailySeq.value });
             }
-            pendingClientRequestId.value = null;
-            showSuccessModal.value = true;
+
+            const printResult = response.data.print_result;
+            const failedTickets = [
+                printResult?.customer_status === 'failed' ? 'ticket client' : null,
+                printResult?.kitchen_status === 'failed' ? 'bon cuisine' : null,
+            ].filter(Boolean);
+            if (printResult?.drawer_status === 'failed') {
+                const printWarning = failedTickets.length ? ` Impression en échec : ${failedTickets.join(', ')}.` : '';
+                showError(`Commande enregistrée. Le tiroir-caisse n’a pas pu s’ouvrir.${printWarning}`);
+            } else if (failedTickets.length) {
+                showError(`Commande enregistrée. Échec d’impression : ${failedTickets.join(', ')}.`);
+            }
+            resetAfterOrder();
         } else {
             throw new Error(response.data.message || 'Order could not be completed');
         }
@@ -2326,12 +2053,13 @@ const submitOrder = async () => {
     }
 };
 
-const closeSuccessModal = () => {
-    showSuccessModal.value = false;
-    lastPrintResult.value = null;
+const resetAfterOrder = () => {
+    showCartModal.value = false;
+    showNumpadSheet.value = false;
+    numpadInput.value = '';
     cart.value = [];
     amountReceived.value = 0;
-    orderDetails.value = null;
+    paymentMethod.value = 'cash';
     canziDiscount.value = false;
     glovoDiscount.value = false;
     ohayDiscount.value = false;
@@ -2341,19 +2069,18 @@ const closeSuccessModal = () => {
     clientPhone.value = '';
     editingOrderId.value = null;
     pendingClientRequestId.value = null;
+    goToCategoriesHome();
 };
 
 const getProductQuantity = (productId: number) => {
-    const item = cart.value.find((item) => item.product.id === productId);
-    return item ? item.quantity : 0;
+    return cart.value.reduce((quantity, item) => quantity + (item.product.id === productId ? item.quantity : 0), 0);
 };
 
-const incrementProductQuantity = (product: Product) => {
-    addToCart(product);
-};
+const incrementProductQuantity = selectProduct;
 
 const decrementProductQuantity = (product: Product) => {
-    const existingItemIndex = cart.value.findIndex((item) => item.product.id === product.id);
+    const standardIndex = cart.value.findIndex((item) => item.product.id === product.id && !item.customizations);
+    const existingItemIndex = standardIndex >= 0 ? standardIndex : cart.value.findIndex((item) => item.product.id === product.id);
     if (existingItemIndex !== -1) {
         if (cart.value[existingItemIndex].quantity > 1) {
             cart.value[existingItemIndex].quantity--;
@@ -2363,13 +2090,11 @@ const decrementProductQuantity = (product: Product) => {
     }
 };
 
-const removeFromCart = (product: Product) => {
-    cart.value = cart.value.filter((item) => item.product.id !== product.id);
-};
-
 const clearCart = () => {
     cart.value = [];
     editingOrderId.value = null;
+    amountReceived.value = 0;
+    paymentMethod.value = 'cash';
 };
 
 const saveHeldOrdersToStorage = () => {
@@ -2389,13 +2114,18 @@ const holdCurrentOrder = () => {
         total: total.value,
         orderType: orderType.value,
         clientPhone: clientPhone.value,
+        platform: discountPlatform.value,
     });
     saveHeldOrdersToStorage();
 
     cart.value = [];
     amountReceived.value = 0;
+    paymentMethod.value = 'cash';
     orderType.value = 'sur_place';
     clientPhone.value = '';
+    canziDiscount.value = false;
+    glovoDiscount.value = false;
+    ohayDiscount.value = false;
     editingOrderId.value = null;
 };
 
@@ -2406,6 +2136,10 @@ const resumeHeldOrder = (id: string) => {
     cart.value = held.cart;
     orderType.value = held.orderType;
     clientPhone.value = held.clientPhone;
+    canziDiscount.value = held.platform === 'Canzi';
+    glovoDiscount.value = held.platform === 'Glovo';
+    ohayDiscount.value = held.platform === 'Ohay';
+    if (held.platform) customDiscount.value = false;
     heldOrders.value.splice(idx, 1);
     saveHeldOrdersToStorage();
     showHeldOrdersModal.value = false;
@@ -2474,11 +2208,6 @@ const clearNumpad = () => {
     amountReceived.value = 0;
 };
 
-const setQuickNumpadAmount = (amount: number) => {
-    numpadInput.value = String(amount);
-    amountReceived.value = amount;
-};
-
 const handleNumpadKeydown = (event: KeyboardEvent) => {
     if (!showNumpadSheet.value) return;
     if (event.key >= '0' && event.key <= '9') {
@@ -2508,8 +2237,11 @@ const toggleFullscreen = async () => {
     }
 };
 
-const openPinModal = (action: 'open_drawer' | 'save_order' | 'reset_counter' | 'recent_orders') => {
-    pinAction.value = action;
+const requestOpenDrawer = () => {
+    if (activeUser.value?.role === 'admin') {
+        submitCaissePin();
+        return;
+    }
     caissePinInput.value = '';
     caissePinError.value = '';
     showCaissePinModal.value = true;
@@ -2521,34 +2253,20 @@ const closeCaissePinModal = () => {
     caissePinError.value = '';
 };
 
-const submitCaissePin = (pin: string) => {
-    const endpoint =
-        pinAction.value === 'save_order' || pinAction.value === 'recent_orders'
-            ? '/customer-order/verify-pin'
-            : pinAction.value === 'reset_counter'
-              ? '/customer-order/reset-daily-counter'
-              : '/customer-order/open-drawer';
-
+const submitCaissePin = (pin?: string) => {
     axios
-        .post(endpoint, { pin, action: pinAction.value })
+        .post('/customer-order/open-drawer', { pin })
         .then((response) => {
             if (response.data.success) {
-                const completedAction = pinAction.value;
-                if (completedAction === 'save_order') {
-                    saveOrder.value = !saveOrder.value;
-                } else if (completedAction === 'reset_counter') {
-                    currentDailySeq.value = 0;
-                }
                 closeCaissePinModal();
-                if (completedAction === 'recent_orders') {
-                    openRecentOrdersModal();
-                }
             } else {
+                if (!pin) showError(response.data.message || 'Impossible d’ouvrir le tiroir.');
                 caissePinError.value = response.data.message || 'Code PIN incorrect';
                 caissePinInput.value = '';
             }
         })
         .catch((error: any) => {
+            if (!pin) showError(error.response?.data?.message || 'Impossible d’ouvrir le tiroir.');
             caissePinError.value = error.response?.data?.message || 'Code PIN incorrect';
             caissePinInput.value = '';
         });
@@ -2611,7 +2329,7 @@ const submitEmployeePinLogin = (pin: string) => {
                 selectedRegister.value = null;
                 selectedEmployee.value = null;
                 employeePinInput.value = '';
-                endOfServiceReports.value = null;
+                shiftFloatInput.value = '';
                 shiftError.value = '';
                 router.reload({ only: ['auth', 'locale', 'openCashSession', 'activeCashRegister'] });
             } else {
@@ -2635,6 +2353,7 @@ const pressEmployeePinKey = (key: string) => {
 };
 
 const handleGlobalKeydown = (event: KeyboardEvent) => {
+    if (showShiftModal.value && !openCashSession.value) return;
     if (showEmployeeLoginModal.value && (selectedRegister.value || selectedEmployee.value)) {
         if (event.key >= '0' && event.key <= '9') {
             event.preventDefault();
@@ -2671,6 +2390,10 @@ const handleFullscreenChange = () => {
 };
 
 onMounted(() => {
+    const search = new URLSearchParams(window.location.search);
+    if (search.get('ouvrir-caisse') === '1' && activeUser.value && !openCashSession.value) {
+        showShiftModal.value = true;
+    }
     isFullscreen.value = Boolean(document.fullscreenElement);
     window.addEventListener('keydown', handleGlobalKeydown);
     document.addEventListener('fullscreenchange', handleFullscreenChange);

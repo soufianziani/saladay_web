@@ -36,6 +36,26 @@ class RecipeCustomizationService
         $selectedSauceIds = array_values(array_unique(array_map('intval', $customization['selected_sauce_ids'] ?? [])));
         $extraCheddar = (bool) ($customization['extra_cheddar'] ?? false);
         $supplementProductIds = array_values(array_unique(array_map('intval', $customization['supplement_product_ids'] ?? [])));
+        $options = MenuCatalog::customizationOptions($product);
+        $sideSauceId = (int) ($customization['side_sauce_id'] ?? 0);
+        $withoutSideFries = (bool) ($customization['without_side_fries'] ?? false);
+        if ((! $options['supplements'] && ($extraCheddar || $supplementProductIds !== []))
+            || ($options['sauce_mode'] === 'none' && $selectedSauceIds !== [])
+            || ($options['max_sauces'] !== null && ($removeAllSauces || count($selectedSauceIds) > $options['max_sauces']))
+            || ($withoutSideFries && ! $options['offered_fries'])) {
+            throw ValidationException::withMessages(['customizations' => 'Cette option de personnalisation est indisponible pour ce produit.']);
+        }
+        $paidSauce = $options['paid_sauce_pot'];
+        $sideSauce = $sideSauceId && $options['side_sauce']
+            ? Ingredient::whereKey($sideSauceId)->where('is_sauce', true)
+                ->when(! $paidSauce, fn ($query) => $query->whereIn('slug', ['sauce-ketchup', 'sauce-mayonnaise']))->first()
+            : null;
+        if ($paidSauce && ! $sideSauce) {
+            throw ValidationException::withMessages(['customizations' => 'Choisissez la sauce du pot.']);
+        }
+        if ($sideSauceId && ! $sideSauce) {
+            throw ValidationException::withMessages(['customizations' => 'Choisissez du ketchup ou de la mayonnaise en accompagnement.']);
+        }
 
         if ($removeAllSauces && count($selectedSauceIds) > 0) {
             throw ValidationException::withMessages([
@@ -51,6 +71,7 @@ class RecipeCustomizationService
             ? Product::with('recipes.ingredient')
                 ->whereIn('id', $supplementProductIds)
                 ->where('available', true)
+                ->where('name', '!=', 'Sauce')
                 ->whereHas('category', fn ($q) => $q->where('name', 'Suppléments'))
                 ->get()
                 ->keyBy('id')
@@ -71,12 +92,11 @@ class RecipeCustomizationService
 
         $effectivePerUnit = [];
         $summaryLines = [];
-        $defaultSaucePortion = 15.0;
+        $defaultSaucePortion = (float) ($recipes->where('role', 'sauce')->where('quantity', '>', 0)->min('quantity') ?? 15);
 
         foreach ($recipes as $recipe) {
             if ($recipe->role === 'sauce') {
-                $defaultSaucePortion = (float) $recipe->quantity;
-                if ($removeAllSauces || count($selectedSauceIds) > 0) {
+                if ($removeAllSauces || ($options['sauce_mode'] === 'replace' && $selectedSauceIds !== [])) {
                     continue;
                 }
             }
@@ -95,6 +115,8 @@ class RecipeCustomizationService
         }
 
         $sauceSurcharge = 0.0;
+        $removedSauceIds = [];
+        $addedSauceIds = $selectedSauceIds;
         if (count($selectedSauceIds) > 0) {
             $sauces = Ingredient::whereIn('id', $selectedSauceIds)->where('is_sauce', true)->get()->keyBy('id');
             if ($sauces->count() !== count($selectedSauceIds)) {
@@ -102,17 +124,37 @@ class RecipeCustomizationService
                     'customizations' => ['Une ou plusieurs sauces sélectionnées sont invalides.'],
                 ]);
             }
+            if ($options['max_sauces'] === 1 && $sauces->contains(fn (Ingredient $sauce) => in_array($sauce->slug, ['sauce-ketchup', 'sauce-mayonnaise'], true))) {
+                throw ValidationException::withMessages(['customizations' => 'La mayonnaise et le ketchup sont déjà inclus dans la Golden Box.']);
+            }
 
             $sauceNames = [];
             foreach ($selectedSauceIds as $sid) {
                 $sauce = $sauces[$sid];
                 $sauceNames[] = mb_strtoupper(str_replace('Sauce ', '', $sauce->name));
-                $effectivePerUnit[$sid] = ($effectivePerUnit[$sid] ?? 0.0) + $defaultSaucePortion;
+                $includedRecipe = $options['sauce_mode'] === 'replace' ? $recipes->where('role', 'sauce')->firstWhere('ingredient_id', $sid) : null;
+                $effectivePerUnit[$sid] = ($effectivePerUnit[$sid] ?? 0.0) + (float) ($includedRecipe?->quantity ?? $defaultSaucePortion);
             }
             $summaryLines[] = 'SAUCES CHOISIES: ' . implode(', ', $sauceNames);
 
-            $extraSaucesCount = max(0, count($selectedSauceIds) - self::FREE_SAUCE_LIMIT);
-            $sauceSurcharge = round($extraSaucesCount * self::EXTRA_SAUCE_PRICE, 2);
+            $freeLimit = $options['free_sauces'];
+            $defaults = $recipes->where('role', 'sauce')->pluck('ingredient_id')->all();
+            if ($options['sauce_mode'] === 'replace') {
+                $removedSauceIds = array_values(array_diff($defaults, $selectedSauceIds));
+                $addedSauceIds = array_values(array_diff($selectedSauceIds, $defaults));
+            }
+            if ($options['sauce_mode'] === 'replace' && count($defaults) > $freeLimit && array_diff($defaults, $selectedSauceIds) === []) {
+                $freeLimit = count($defaults);
+            }
+            $extraSaucesCount = max(0, count($selectedSauceIds) - $freeLimit);
+            $sauceSurcharge = round($extraSaucesCount * $options['sauce_price'], 2);
+        }
+        if ($sideSauce) {
+            $effectivePerUnit[$sideSauceId] = ($effectivePerUnit[$sideSauceId] ?? 0.0) + ($paidSauce ? 30 : 15);
+            $summaryLines[] = 'SAUCE À PART : ' . $sideSauce->name;
+        }
+        if ($withoutSideFries) {
+            $summaryLines[] = 'SANS FRITES EN ACCOMPAGNEMENT';
         }
 
         $cheddarSurcharge = 0.0;
@@ -120,7 +162,7 @@ class RecipeCustomizationService
         if ($extraCheddar && ! $cheddarViaProduct) {
             $cheddar = Ingredient::where('slug', 'cheddar')->first();
             if ($cheddar) {
-                $effectivePerUnit[$cheddar->id] = ($effectivePerUnit[$cheddar->id] ?? 0.0) + self::EXTRA_CHEDDAR_GRAMS;
+                $effectivePerUnit[$cheddar->id] = ($effectivePerUnit[$cheddar->id] ?? 0.0) + ($cheddar->unit === 'PCS' ? 1 : self::EXTRA_CHEDDAR_GRAMS);
             }
             $summaryLines[] = 'SUPPLÉMENT CHEDDAR';
             $cheddarSurcharge = self::EXTRA_CHEDDAR_PRICE;
@@ -154,8 +196,13 @@ class RecipeCustomizationService
                 'removed_ingredient_ids' => $removedIds,
                 'remove_all_sauces' => $removeAllSauces,
                 'selected_sauce_ids' => $selectedSauceIds,
+                'removed_sauce_ids' => $removedSauceIds,
+                'added_sauce_ids' => $addedSauceIds,
                 'extra_cheddar' => $extraCheddar,
                 'supplement_product_ids' => $supplementProductIds,
+                'side_sauce' => $sideSauce?->name,
+                'golden_box_sauces' => $options['max_sauces'] === 1,
+                'without_side_fries' => $withoutSideFries,
                 'effective_ingredients' => $effectiveTotal,
             ],
             'customization_summary' => count($uniqueSummary) > 0 ? implode("\n", $uniqueSummary) : null,
@@ -188,11 +235,22 @@ class RecipeCustomizationService
         $notesList = [];
 
         $json = is_array($customizationsJson) ? $customizationsJson : [];
+        if (! empty($json['side_sauce'])) {
+            $notesList[] = 'SAUCE À PART : ' . mb_strtoupper($json['side_sauce']);
+        }
+        if (! empty($json['golden_box_sauces'])) {
+            $notesList[] = 'SAUCES INCLUSES : MAYONNAISE ET KETCHUP';
+        }
+        if (! empty($json['without_side_fries'])) {
+            $sansList[] = 'FRITES EN ACCOMPAGNEMENT';
+        }
         $hasStructuredJson = ! empty($json['removed_ingredient_ids'])
             || ! empty($json['remove_all_sauces'])
             || ! empty($json['selected_sauce_ids'])
             || ! empty($json['extra_cheddar'])
-            || ! empty($json['supplement_product_ids']);
+            || ! empty($json['supplement_product_ids'])
+            || ! empty($json['side_sauce'])
+            || ! empty($json['without_side_fries']);
 
         if ($hasStructuredJson) {
             if (! empty($json['removed_ingredient_ids'])) {
@@ -206,9 +264,16 @@ class RecipeCustomizationService
             if (! empty($json['remove_all_sauces'])) {
                 $sansList[] = 'TOUTES LES SAUCES';
             }
-            if (! empty($json['selected_sauce_ids'])) {
-                $sauceNames = Ingredient::whereIn('id', $json['selected_sauce_ids'])->pluck('name', 'id');
-                foreach ($json['selected_sauce_ids'] as $sid) {
+            $removedSauces = $json['removed_sauce_ids'] ?? [];
+            $addedSauces = $json['added_sauce_ids'] ?? $json['selected_sauce_ids'] ?? [];
+            if ($removedSauces !== [] || $addedSauces !== []) {
+                $sauceNames = Ingredient::whereIn('id', [...$removedSauces, ...$addedSauces])->pluck('name', 'id');
+                foreach ($removedSauces as $sid) {
+                    if (isset($sauceNames[$sid])) {
+                        $lines[] = 'SANS ' . mb_strtoupper(trim(str_replace('Sauce ', '', (string) $sauceNames[$sid])));
+                    }
+                }
+                foreach ($addedSauces as $sid) {
                     if (isset($sauceNames[$sid])) {
                         $saucesList[] = mb_strtoupper(trim(str_replace('Sauce ', '', (string) $sauceNames[$sid])));
                     }

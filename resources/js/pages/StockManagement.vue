@@ -35,7 +35,7 @@
             <div v-if="alertsList.length > 0" class="rounded-2xl border border-red-200 bg-red-50 p-4">
                 <div class="mb-2 flex items-center gap-2 text-sm font-extrabold text-red-800">
                     <AlertTriangle class="h-4 w-4" />
-                    Alertes Stock Bas / Négatif (Admin uniquement)
+                    Alertes de stock
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <span
@@ -43,10 +43,10 @@
                         :key="al.id"
                         :class="[
                             'rounded-xl px-3 py-1.5 text-xs font-bold',
-                            al.is_negative ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900',
+                            al.is_out_of_stock ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900',
                         ]"
                     >
-                        {{ al.name }} : {{ Number(al.current_quantity).toFixed(3) }} {{ al.unit }}
+                        {{ al.name }} · {{ al.is_out_of_stock ? 'Rupture de stock' : 'Stock bas' }} · {{ Number(al.current_quantity).toFixed(al.unit === 'PCS' ? 0 : 3) }} {{ al.unit }}
                     </span>
                 </div>
             </div>
@@ -93,6 +93,7 @@
                                 <th class="px-4 py-3">Stock Actuel</th>
                                 <th class="px-4 py-3">Quantité Disponible</th>
                                 <th class="px-4 py-3">Seuil Alerte</th>
+                                <th class="px-4 py-3">Réapprovisionnement</th>
                                 <th class="px-4 py-3 text-right">Action</th>
                             </tr>
                         </thead>
@@ -116,12 +117,13 @@
                                     >
                                         {{ ing.status_label }}
                                     </span>
+                                    <p v-if="ing.recipes_to_measure" class="mt-1 text-xs text-amber-800">{{ ing.recipes_to_measure }} recette(s) à mesurer</p>
                                 </td>
                                 <td class="px-4 py-3 font-bold">
                                     <span
                                         v-if="ing.is_configured"
                                         :class="[
-                                            ing.is_negative
+                                            ing.is_out_of_stock
                                                 ? 'text-red-600'
                                                 : ing.is_low_stock
                                                   ? 'text-amber-600'
@@ -136,7 +138,7 @@
                                     <input
                                         v-model="drafts[ing.id].initial_quantity"
                                         type="number"
-                                        step="0.001"
+                                        :step="ing.unit === 'PCS' ? 1 : 0.001"
                                         min="0"
                                         placeholder="0.000"
                                         class="w-28 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold focus:border-green-500 focus:outline-none"
@@ -146,16 +148,36 @@
                                     <input
                                         v-model="drafts[ing.id].alert_threshold"
                                         type="number"
-                                        step="0.001"
+                                        :step="ing.unit === 'PCS' ? 1 : 0.001"
                                         min="0"
                                         placeholder="0.000"
                                         class="w-24 rounded-xl border border-gray-200 px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
                                     />
                                 </td>
+                                <td class="px-4 py-3">
+                                    <form class="space-y-1" @submit.prevent="restockIngredient(ing)">
+                                        <label :for="`restock-${ing.id}`" class="block text-xs text-gray-600">
+                                            {{ ing.stock_package?.label ?? `Quantité reçue (${ing.unit})` }}
+                                        </label>
+                                        <div class="flex gap-2">
+                                            <input
+                                                :id="`restock-${ing.id}`"
+                                                v-model.number="restockAmounts[ing.id]"
+                                                type="number"
+                                                :min="restockStep(ing)"
+                                                :step="restockStep(ing)"
+                                                required
+                                                class="w-16 rounded-xl border border-gray-200 px-2 py-1.5 text-sm"
+                                            />
+                                            <button type="submit" :disabled="savingId !== null" class="rounded-xl bg-green-50 px-2.5 py-1.5 text-xs font-bold text-green-800 disabled:opacity-50">Ajouter</button>
+                                        </div>
+                                        <p v-if="ing.purchase_price_label" class="text-xs text-gray-500">{{ ing.purchase_price_label }}</p>
+                                    </form>
+                                </td>
                                 <td class="px-4 py-3 text-right">
                                     <button
                                         type="button"
-                                        :disabled="savingId === ing.id"
+                                        :disabled="savingId !== null"
                                         @click="saveIngredient(ing)"
                                         class="inline-flex items-center rounded-xl bg-green-600 px-4 py-2 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-50"
                                     >
@@ -179,8 +201,8 @@
                     <div v-for="m in movementsList" :key="m.id" class="flex items-center justify-between py-2">
                         <div>
                             <span class="font-bold text-gray-900">{{ m.ingredient?.name }}</span>
-                            <span class="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase">{{ m.movement_type }}</span>
-                            <span v-if="m.reference_type" class="ml-2 text-gray-500">{{ m.reference_type }} #{{ m.reference_id }}</span>
+                            <span class="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase">{{ m.reference_type === 'ManualRestock' ? 'Réapprovisionnement' : m.movement_type }}</span>
+                            <span v-if="m.reference_type && m.reference_type !== 'ManualRestock'" class="ml-2 text-gray-500">{{ m.reference_type }} #{{ m.reference_id }}</span>
                         </div>
                         <div class="flex items-center gap-4">
                             <span :class="Number(m.quantity_delta) < 0 ? 'font-bold text-red-600' : 'font-bold text-green-700'">
@@ -199,7 +221,7 @@
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { AlertTriangle, ArrowLeft, Save, Search } from 'lucide-vue-next';
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 
 const props = defineProps<{
     ingredients: any[];
@@ -213,6 +235,8 @@ const movementsList = ref<any[]>(props.movements ?? []);
 const searchQuery = ref('');
 const selectedCategory = ref('Tous');
 const savingId = ref<number | null>(null);
+const restockAmounts = reactive<Record<number, number | ''>>({});
+const pendingRestocks = new Map<number, { amount: number; request_id: string }>();
 
 const categories = [
     'Tous',
@@ -252,11 +276,30 @@ const filteredIngredients = computed(() => {
 const refreshStock = async () => {
     const res = await axios.get('/stock-management', { headers: { Accept: 'application/json' } });
     if (res.data?.success) {
+        const previous = new Map(ingredientsList.value.map((ing) => [ing.id, ing]));
+        for (const ing of res.data.ingredients) {
+            const old = previous.get(ing.id);
+            const draft = drafts[ing.id];
+            if (!draft || draft.initial_quantity === String(old?.current_quantity ?? '')) {
+                drafts[ing.id] = {
+                    initial_quantity: String(ing.current_quantity ?? ''),
+                    alert_threshold: draft?.alert_threshold ?? String(ing.alert_threshold ?? 0),
+                };
+            }
+        }
         ingredientsList.value = res.data.ingredients;
         alertsList.value = res.data.alerts;
         movementsList.value = res.data.movements;
     }
 };
+
+let stockTimer: ReturnType<typeof setInterval>;
+onMounted(() => {
+    stockTimer = setInterval(() => {
+        if (!document.hidden && savingId.value === null) void refreshStock().catch(() => {});
+    }, 20000);
+});
+onUnmounted(() => clearInterval(stockTimer));
 
 const saveIngredient = async (ing: any) => {
     const rawQty = drafts[ing.id]?.initial_quantity;
@@ -273,6 +316,35 @@ const saveIngredient = async (ing: any) => {
         await refreshStock();
     } catch (e: any) {
         alert(e.response?.data?.message || 'Erreur lors de la sauvegarde.');
+    } finally {
+        savingId.value = null;
+    }
+};
+
+const restockStep = (ing: any) => ing.stock_package || ing.unit === 'PCS' ? 1 : 0.001;
+
+const restockIngredient = async (ing: any) => {
+    const amount = Number(restockAmounts[ing.id]);
+    if (!Number.isFinite(amount) || amount < restockStep(ing) || savingId.value !== null) return;
+
+    let payload = pendingRestocks.get(ing.id);
+    if (!payload || payload.amount !== amount) {
+        payload = { amount, request_id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` };
+        pendingRestocks.set(ing.id, payload);
+    }
+
+    savingId.value = ing.id;
+    try {
+        const { data } = await axios.post(`/stock-management/ingredients/${ing.id}/restock`, {
+            [ing.stock_package ? 'packages' : 'quantity']: amount,
+            request_id: payload.request_id,
+        });
+        pendingRestocks.delete(ing.id);
+        restockAmounts[ing.id] = '';
+        drafts[ing.id].initial_quantity = String(data.ingredient.current_quantity);
+        await refreshStock();
+    } catch (error: any) {
+        alert(error.response?.data?.message || 'Impossible d’ajouter le réapprovisionnement.');
     } finally {
         savingId.value = null;
     }

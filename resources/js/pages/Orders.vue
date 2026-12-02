@@ -80,7 +80,7 @@
             <tbody class="bg-white divide-y divide-gray-200">
               <tr v-for="order in filteredOrders" :key="order.id">
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{{ order.id }}</td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDate(order.created_at) }}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatPosDate(order.local_display_time || order.created_at) }}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ formatPrice(order.total) }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">
                   <span v-if="order.discount" class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
@@ -194,6 +194,7 @@
 <script setup lang="ts">
 import { useLocale } from '@/composables/useLocale'
 import PosLayout from '@/layouts/PosLayout.vue'
+import { formatPosDate, formatTicketDate } from '@/lib/ticket-clock'
 import { ref, computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import axios from 'axios'
@@ -219,6 +220,7 @@ interface Order {
   mnt_recu: number
   mnt_rendu: number
   created_at: string
+  local_display_time?: string | null
   orderItems: OrderItem[]
 }
 
@@ -245,9 +247,9 @@ const filteredOrders = computed(() => {
   }
 
   const filtered = props.orders.filter((order: Order) => {
-    const orderDate = new Date(order.created_at)
-    const fromDate = dateFrom.value ? new Date(dateFrom.value + 'T00:00:00+01:00') : null
-    const toDate = dateTo.value ? new Date(dateTo.value + 'T23:59:59+01:00') : null
+    const orderDate = new Date(order.local_display_time?.replace(' ', 'T') || order.created_at)
+    const fromDate = dateFrom.value ? new Date(dateFrom.value) : null
+    const toDate = dateTo.value ? new Date(dateTo.value) : null
 
     const isAfterFrom = !fromDate || orderDate >= fromDate
     const isBeforeTo = !toDate || orderDate <= toDate
@@ -264,17 +266,6 @@ const filteredOrders = computed(() => {
 
   return filtered
 })
-
-const formatDate = (date: string) => {
-  return new Date(date).toLocaleDateString('fr-FR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Paris'
-  })
-}
 
 const formatPrice = (price: number | string | undefined) => {
   if (price === undefined) return '0.00 DH'
@@ -299,7 +290,7 @@ const printReceipt = async (order: Order) => {
           <!DOCTYPE html>
           <html>
           <head>
-            <title>Reçu #${receipt.order_id}</title>
+            <title>Reçu #${receipt.order_number ?? receipt.order_id}</title>
             <style>
               body {
                 margin: 0;
@@ -372,7 +363,8 @@ const printReceipt = async (order: Order) => {
               <div>
                 <p>Caissier: ZAKARIA</p>
                 <p>Date: ${receipt.date}</p>
-                <p>Reçu #: REC-${receipt.order_id}</p>
+                <p>Imprimé le : ${formatTicketDate()}</p>
+                <p>N° ${String(receipt.order_number ?? receipt.order_id).padStart(4, '0')}</p>
               </div>
 
               <div class="divider"></div>
@@ -415,15 +407,16 @@ const printReceipt = async (order: Order) => {
                         : ''
                 }
                 <div class="item-row">
-                  <span>Mnt reçu:</span>
+                  <span>Montant reçu :</span>
                   <span>${formatPrice(receipt.amount_received)}</span>
                 </div>
                 <div class="item-row">
-                  <span>Mnt rendue:</span>
+                  <span>Monnaie rendue :</span>
                   <span>${formatPrice(receipt.change)}</span>
                 </div>
                 <div class="item-row total-row">
-                  <span>TOTAL:</span>
+                  <span>TOTAL :</span>
+                  <strong>${receipt.payment_label ?? ''}</strong>
                   <span>${formatPrice(receipt.total)}</span>
                 </div>
               </div>
@@ -540,8 +533,9 @@ const printFilteredReceipt = async () => {
               <div class="header">
                 <h2>SALADAY</h2>
                 <p>Filtered Orders Report</p>
-                <p>From: ${new Date(receipt.date_range.from).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })} ${new Date(receipt.date_range.from).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
-                <p>To: ${new Date(receipt.date_range.to).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}   ${new Date(receipt.date_range.to).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
+                <p>From: ${formatPosDate(receipt.date_range.from)}</p>
+                <p>To: ${formatPosDate(receipt.date_range.to)}</p>
+                <p>Imprimé le : ${formatTicketDate()}</p>
                 <p>Total Orders: ${receipt.order_count}</p>
               </div>
 

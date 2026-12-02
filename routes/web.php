@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CustomerOrderController;
+use App\Http\Controllers\CashSessionController;
 
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -15,11 +16,19 @@ Route::post('/pos/logout', [App\Http\Controllers\PosAuthController::class, 'logo
 
 Route::get('/customer-order', [App\Http\Controllers\CustomerOrderController::class, 'index'])->name('customer.order');
 Route::middleware(['pos.auth'])->group(function () {
+    Route::get('/pos/{section}', fn (string $section) => Inertia::render('PosSection', ['section' => $section]))
+        ->whereIn('section', ['kitchen', 'expenses', 'customers', 'loyalty'])
+        ->middleware('auth')
+        ->name('pos.section');
     Route::post('/customer-order', [App\Http\Controllers\CustomerOrderController::class, 'store'])->name('customer.order.store');
     Route::post('/customer-order/{id}/reprint', [App\Http\Controllers\CustomerOrderController::class, 'reprint'])->name('customer.order.reprint');
-    Route::post('/pos/shifts/open', [App\Http\Controllers\CashSessionController::class, 'open'])->name('pos.shifts.open');
-    Route::post('/pos/shifts/close', [App\Http\Controllers\CashSessionController::class, 'close'])->name('pos.shifts.close');
-    Route::post('/pos/shifts/{id}/print-reports', [App\Http\Controllers\CashSessionController::class, 'printReports'])->name('pos.shifts.print-reports');
+    Route::middleware(['auth'])->group(function () {
+        Route::post('/pos/shifts/open', [CashSessionController::class, 'open'])->name('pos.shifts.open');
+        Route::get('/pos/shifts/total', [CashSessionController::class, 'total'])->name('pos.shifts.total');
+        Route::post('/pos/shifts/close', [CashSessionController::class, 'close'])->name('pos.shifts.close');
+        Route::get('/pos/shifts/{id}/result', [CashSessionController::class, 'result'])->name('pos.shifts.result');
+        Route::post('/pos/shifts/{id}/print-reports', [CashSessionController::class, 'printReports'])->name('pos.shifts.print-reports');
+    });
     Route::get('/customer-order/receipt/{id}', [App\Http\Controllers\CustomerOrderController::class, 'getReceipt'])->name('customer.order.receipt');
     Route::post('/customer-order/temporary-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getTemporaryReceipt'])->name('customer.order.temporary-receipt');
     Route::post('/customer-order/filtered-receipt', [App\Http\Controllers\CustomerOrderController::class, 'getFilteredReceipt'])->name('customer.order.filtered-receipt');
@@ -47,6 +56,8 @@ Route::middleware(['pos.auth'])->group(function () {
 });
 
 Route::middleware(['auth', 'role:admin'])->group(function () {
+    Route::get('/pos/cash-counts', [CashSessionController::class, 'history'])->name('pos.shifts.history');
+    Route::patch('/pos/cash-counts/{id}', [CashSessionController::class, 'correct'])->name('pos.shifts.correct');
     Route::post('/complimentary-meals/{id}/reprint', [App\Http\Controllers\ComplimentaryMealController::class, 'reprint'])->name('complimentary.reprint');
     Route::post('/complimentary-meals/{id}/cancel', [App\Http\Controllers\ComplimentaryMealController::class, 'cancel'])->name('complimentary.cancel');
     Route::get('/complimentary-meals/{id}/tickets', [App\Http\Controllers\ComplimentaryMealController::class, 'tickets'])->name('complimentary.tickets');
@@ -54,6 +65,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/z-report', [App\Http\Controllers\ComplimentaryMealController::class, 'zReport'])->name('zreport.show');
     Route::get('/stock-management', [App\Http\Controllers\StockManagementController::class, 'index'])->name('stock.management');
     Route::post('/stock-management/ingredients/{id}/initialize', [App\Http\Controllers\StockManagementController::class, 'initialize'])->name('stock.initialize');
+    Route::post('/stock-management/ingredients/{id}/restock', [App\Http\Controllers\StockManagementController::class, 'restock'])->name('stock.restock');
 });
 
 Route::delete('/customer-order/{id}', [App\Http\Controllers\CustomerOrderController::class, 'destroy'])

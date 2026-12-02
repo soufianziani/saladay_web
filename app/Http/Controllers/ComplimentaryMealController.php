@@ -3,13 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashSession;
-use App\Models\Category;
 use App\Models\ComplimentaryMeal;
 use App\Models\Ingredient;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\ComplimentaryMealTicketService;
+use App\Services\MenuCatalog;
+use App\Services\TicketClock;
 use App\Services\RecipeCustomizationService;
 use App\Services\StockService;
 use App\Services\ZReportService;
@@ -74,13 +75,6 @@ class ComplimentaryMealController extends Controller
             abort(403, __('pos.errors.forbidden'));
         }
 
-        $categories = Category::where('available', true)
-            ->with(['products' => function ($query) {
-                $query->where('available', true)->with(['recipes.ingredient'])->orderBy('name');
-            }])
-            ->orderBy('name')
-            ->get();
-
         $meals = $actor->isAdmin()
             ? ComplimentaryMeal::with(['items', 'approvedBy:id,name', 'cashier:id,name'])
                 ->orderByDesc('meal_date')
@@ -93,12 +87,12 @@ class ComplimentaryMealController extends Controller
 
         $supplements = Product::where('available', true)
             ->whereHas('category', fn ($q) => $q->where('name', 'Suppléments'))
-            ->whereIn('name', ['Cheddar', 'Jalapeños', 'Frites', 'Cornichons', 'Sauce', 'Oignons Crispy'])
+            ->whereIn('name', ['Cheddar', 'Jalapeños', 'Frites', 'Cornichons', 'Oignons Crispy', 'Ananas'])
             ->orderBy('id')
             ->get(['id', 'name', 'affichage_name', 'price']);
 
         return Inertia::render('ComplimentaryMeals', [
-            'categories' => $categories,
+            'categories' => MenuCatalog::availableCategories(),
             'sauces' => Ingredient::where('is_sauce', true)->orderBy('id')->get(['id', 'name', 'slug']),
             'supplements' => $supplements,
             'meals' => $meals,
@@ -118,11 +112,16 @@ class ComplimentaryMealController extends Controller
             ], 403);
         }
 
+        $printedAt = TicketClock::fromRequest($request);
+        if ($printedAt !== null) {
+            $request->merge(['meal_time' => substr($printedAt, 11, 5)]);
+        }
+
         $validated = $request->validate([
             'meal_type' => 'required|in:personnel,family',
             'beneficiary_name' => 'required|string|max:150',
             'meal_date' => 'required|date',
-            'meal_time' => ['required', 'string', 'regex:/^\d{2}:\d{2}$/'],
+            'meal_time' => 'required|date_format:H:i',
             'cash_session_id' => 'nullable|integer|min:1',
             'notes' => 'nullable|string|max:500',
             'client_request_id' => 'nullable|string|max:64',
@@ -231,7 +230,7 @@ class ComplimentaryMealController extends Controller
         });
 
         // Print ONE Bon de Cuisine automatically on confirmation (strictly 1-time initial print)
-        [$printed, $printStatus] = $this->tickets->dispatchInitialKitchenPrint($meal, $actor);
+        [$printed, $printStatus] = $this->tickets->dispatchInitialKitchenPrint($meal, $actor, $printedAt);
 
         $this->audit->log('complimentary_meal.created', $actor, $actor, 'ComplimentaryMeal', $meal->id, [
             'ticket_number' => $meal->ticket_number,
@@ -251,7 +250,7 @@ class ComplimentaryMealController extends Controller
             'deduplicated' => false,
             'printed' => $printed,
             'print_status' => $printStatus,
-            'kitchen_text' => $this->tickets->formatFrenchKitchenText($meal),
+            'kitchen_text' => $this->tickets->formatFrenchKitchenText($meal, $printedAt),
         ], 201);
     }
 
@@ -266,7 +265,8 @@ class ComplimentaryMealController extends Controller
         }
 
         $meal = ComplimentaryMeal::with(['items', 'cashier:id,name', 'approvedBy:id,name'])->findOrFail($id);
-        [$printed, $printStatus] = $this->tickets->dispatchReprintKitchenPrint($meal, $actor);
+        $printedAt = TicketClock::fromRequest($request);
+        [$printed, $printStatus] = $this->tickets->dispatchReprintKitchenPrint($meal, $actor, $printedAt);
 
         $this->audit->log('complimentary_meal.kitchen_reprinted', $actor, $actor, 'ComplimentaryMeal', $meal->id, [
             'meal_id' => $meal->id,
@@ -284,7 +284,7 @@ class ComplimentaryMealController extends Controller
             'meal' => $meal->fresh(['items', 'approvedBy:id,name', 'cashier:id,name']),
             'printed' => $printed,
             'print_status' => $printStatus,
-            'kitchen_text' => $this->tickets->formatFrenchKitchenText($meal),
+            'kitchen_text' => $this->tickets->formatFrenchKitchenText($meal, $printedAt),
         ]);
     }
 

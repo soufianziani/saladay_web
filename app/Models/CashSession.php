@@ -18,6 +18,8 @@ class CashSession extends Model
         'opening_float',
         'closing_cash_counted',
         'closing_cash_expected',
+        'closing_card_total',
+        'closing_card_counted',
         'closing_variance',
         'opened_at',
         'closed_at',
@@ -27,6 +29,8 @@ class CashSession extends Model
         'opening_float' => 'decimal:2',
         'closing_cash_counted' => 'decimal:2',
         'closing_cash_expected' => 'decimal:2',
+        'closing_card_total' => 'decimal:2',
+        'closing_card_counted' => 'decimal:2',
         'closing_variance' => 'decimal:2',
         'opened_at' => 'datetime',
         'closed_at' => 'datetime',
@@ -45,6 +49,21 @@ class CashSession extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function completedSalesTotal(string $paymentMethod): float
+    {
+        return (float) $this->orders()
+            ->where('status', Order::STATUS_COMPLETED)
+            ->where('payment_method', $paymentMethod)
+            ->sum('total');
+    }
+
+    public function cardVariance(): ?float
+    {
+        return $this->closing_card_counted === null
+            ? null
+            : round((float) $this->closing_card_counted - (float) $this->closing_card_total, 2);
     }
 
     public function complimentaryMeals(): HasMany

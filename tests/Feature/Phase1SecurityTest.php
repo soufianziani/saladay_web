@@ -38,6 +38,10 @@ class Phase1SecurityTest extends TestCase
             'database/migrations/2026_11_29_000006_create_complimentary_meals_table.php',
             'database/migrations/2026_11_29_000007_add_ticket_numbering_to_complimentary_meals_table.php',
             'database/migrations/2026_11_29_000008_create_cash_sessions_table.php',
+            'database/migrations/2026_12_01_000001_add_payment_methods_to_orders_and_cash_sessions.php',
+            'database/migrations/2026_12_01_000002_add_card_count_to_cash_sessions.php',
+            'database/migrations/2026_12_02_000001_add_discount_platform_to_orders.php',
+            'database/migrations/2026_12_02_000002_add_platform_commission_to_orders.php',
             'database/migrations/2026_11_29_000009_create_ingredients_and_recipes_tables.php',
             'database/migrations/2026_11_29_000010_create_stock_movements_and_print_logs_tables.php',
             'database/migrations/2026_11_29_000011_add_kitchen_print_status_to_complimentary_meals_table.php',
@@ -204,9 +208,7 @@ class Phase1SecurityTest extends TestCase
         $product = $this->makeProduct(40.0);
 
         $this->actingAs($admin)
-            ->postJson('/customer-order/reset-daily-counter', [
-                'pin' => '998877',
-            ])
+            ->postJson('/customer-order/reset-daily-counter')
             ->assertStatus(200)
             ->assertJsonPath('success', true);
 
@@ -214,7 +216,6 @@ class Phase1SecurityTest extends TestCase
 
         $this->actingAs($admin)
             ->postJson('/customer-order/verify-pin', [
-                'pin' => '998877',
                 'action' => 'save_order',
             ])
             ->assertStatus(200)
@@ -238,6 +239,11 @@ class Phase1SecurityTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertNotNull(AuditLog::where('action', 'order.test_mode_used')->first());
+
+        $this->postJson('/customer-order/open-drawer')->assertOk();
+        $cashier = $this->makeEmployee(User::ROLE_CASHIER, '333333', true);
+        $this->actingAs($cashier)->postJson('/customer-order/open-drawer')->assertForbidden();
+        $this->postJson('/customer-order/open-drawer', ['pin' => '998877'])->assertOk();
     }
 
     public function test_pos_auth_middleware_blocks_unauthenticated_api_when_enabled(): void

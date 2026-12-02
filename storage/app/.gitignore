@@ -2,3 +2,6 @@
 !private/
 !public/
 !.gitignore
+!scripts/
+!scripts/print_receipt.cs
+!scripts/print_receipt.ps1

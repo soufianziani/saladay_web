@@ -251,6 +251,7 @@
 import MenuProductPickerModal, { type MenuCategory, type MenuProduct } from '@/components/MenuProductPickerModal.vue';
 import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
+import { pcLocalDateTime, ticketClockHeaders } from '@/lib/ticket-clock';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Package, Plus, Printer, Trash2, X } from 'lucide-vue-next';
@@ -259,16 +260,9 @@ import { computed, ref } from 'vue';
 const props = withDefaults(
     defineProps<{
         categories?: MenuCategory[];
-        defaultDate?: string;
-        defaultTime?: string;
     }>(),
     {
         categories: () => [],
-        defaultDate: () => new Date().toISOString().split('T')[0],
-        defaultTime: () => {
-            const now = new Date();
-            return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        },
     }
 );
 
@@ -283,8 +277,9 @@ interface InvoiceLine {
 }
 
 const customerName = ref<string>('');
-const invoiceDate = ref<string>(props.defaultDate);
-const invoiceTime = ref<string>(props.defaultTime);
+const [initialDate, initialTime] = pcLocalDateTime().split(' ');
+const invoiceDate = ref(initialDate);
+const invoiceTime = ref(initialTime.slice(0, 5));
 const products = ref<InvoiceLine[]>([]);
 const showMenuPicker = ref<boolean>(false);
 const submitting = ref<boolean>(false);
@@ -344,8 +339,9 @@ const removeProduct = (index: number) => {
 
 const clearAll = () => {
     customerName.value = '';
-    invoiceDate.value = props.defaultDate;
-    invoiceTime.value = props.defaultTime;
+    const [date, time] = pcLocalDateTime().split(' ');
+    invoiceDate.value = date;
+    invoiceTime.value = time.slice(0, 5);
     products.value = [];
     lastSavedInvoiceId.value = null;
     pendingClientRequestId.value = null;
@@ -390,7 +386,7 @@ const generateAndPrintInvoice = async () => {
             client_request_id: pendingClientRequestId.value,
             print: true,
             items: products.value,
-        });
+        }, { headers: ticketClockHeaders() });
 
         if (res.data?.success) {
             lastSavedInvoiceId.value = res.data.invoice?.id ?? null;
@@ -408,7 +404,7 @@ const reprintLastInvoice = async () => {
     if (lastSavedInvoiceId.value === null || submitting.value) return;
     submitting.value = true;
     try {
-        const res = await axios.post(`/personal-invoice/${lastSavedInvoiceId.value}/reprint`);
+        const res = await axios.post(`/personal-invoice/${lastSavedInvoiceId.value}/reprint`, null, { headers: ticketClockHeaders() });
         if (res.data?.success) {
             showSuccess(t('invoice.savedAndPrinted'));
         }

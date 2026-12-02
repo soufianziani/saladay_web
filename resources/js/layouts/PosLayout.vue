@@ -1,31 +1,28 @@
 <template>
     <div class="flex h-screen overflow-hidden bg-[#f6f8f7] text-gray-900">
         <!-- Left Sidebar (shared across all POS pages) -->
-        <aside class="flex w-20 shrink-0 flex-col items-center justify-between border-r border-gray-200/80 bg-white py-3">
-            <div class="flex flex-col items-center space-y-3">
+        <aside class="flex w-20 shrink-0 flex-col items-center justify-between gap-3 border-r border-gray-200/80 bg-white py-3">
+            <div class="flex min-h-0 w-full flex-col items-center gap-3">
                 <!-- Brand Logo -->
                 <Link
                     href="/customer-order"
-                    class="flex h-12 w-12 items-center justify-center rounded-xl p-1 transition-transform hover:scale-105"
+                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl p-1 transition-transform hover:scale-105"
                     title="Saladay"
                 >
                     <img src="/assets/Saladay.svg" alt="Saladay" class="h-full w-full object-contain" />
                 </Link>
 
                 <!-- Navigation -->
-                <nav class="flex flex-col items-center space-y-1.5">
-                    <Link
-                        href="/customer-order"
-                        :class="[
-                            'flex h-13 w-16 flex-col items-center justify-center rounded-xl transition-colors',
-                            isActive('/customer-order')
-                                ? 'bg-green-600 text-white shadow-sm'
-                                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
-                        ]"
+                <nav class="flex min-h-0 w-full flex-col items-center gap-1.5 overflow-y-auto [scrollbar-width:thin] [&>*]:shrink-0">
+                    <button
+                        type="button"
+                        :disabled="!authUser"
+                        class="flex h-13 w-16 flex-col items-center justify-center rounded-xl text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50"
+                        @click="openRegisterOverview"
                     >
-                        <ShoppingCart class="h-4 w-4" />
-                        <span class="mt-1 text-[10px] font-medium">{{ t('nav.orders') }}</span>
-                    </Link>
+                        <Wallet class="h-4 w-4" />
+                        <span class="mt-1 text-[10px] font-medium">{{ t(isCashier ? 'nav.myRegister' : 'nav.register') }}</span>
+                    </button>
 
                     <Link
                         href="/promos"
@@ -41,8 +38,9 @@
                     </Link>
 
                     <button
+                        v-if="!isCashier"
                         type="button"
-                        @click="navigateProtected('/personal-invoice')"
+                        @click="navigateTo('/personal-invoice')"
                         :class="[
                             'flex h-13 w-16 flex-col items-center justify-center rounded-xl px-1 text-center transition-colors',
                             isActive('/personal-invoice')
@@ -69,8 +67,9 @@
                     </Link>
 
                     <button
+                        v-if="!isCashier"
                         type="button"
-                        @click="navigateProtected('/orders')"
+                        @click="navigateTo('/orders')"
                         :class="[
                             'flex h-13 w-16 flex-col items-center justify-center rounded-xl px-1 text-center transition-colors',
                             isActive('/orders')
@@ -83,8 +82,9 @@
                     </button>
 
                     <button
+                        v-if="!isCashier"
                         type="button"
-                        @click="navigateProtected('/stock-order')"
+                        @click="navigateTo('/stock-order')"
                         :class="[
                             'flex h-13 w-16 flex-col items-center justify-center rounded-xl transition-colors',
                             isActive('/stock-order')
@@ -110,9 +110,35 @@
                         <span class="mt-0.5 text-[10px] leading-tight font-medium">Stock Initial</span>
                     </Link>
 
+                    <Link
+                        v-if="authUser?.role === 'admin'"
+                        href="/pos/cash-counts"
+                        :class="[
+                            'flex h-13 w-16 flex-col items-center justify-center rounded-xl transition-colors',
+                            isActive('/pos/cash-counts') ? 'bg-green-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
+                        ]"
+                    >
+                        <ChartNoAxesCombined class="h-4 w-4" />
+                        <span class="mt-1 text-[10px] font-medium">{{ t('nav.reports') }}</span>
+                    </Link>
+
+                    <Link
+                        v-for="item in isCashier ? [] : sectionLinks"
+                        :key="item.section"
+                        :href="`/pos/${item.section}`"
+                        :class="[
+                            'flex h-13 w-16 flex-col items-center justify-center rounded-xl transition-colors',
+                            isActive(`/pos/${item.section}`) ? 'bg-green-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
+                        ]"
+                    >
+                        <component :is="item.icon" class="h-4 w-4" aria-hidden="true" />
+                        <span class="mt-1 text-[10px] font-medium">{{ t(`nav.${item.section}`) }}</span>
+                    </Link>
+
                     <button
+                        v-if="!isCashier"
                         type="button"
-                        @click="navigateProtected('/settings/profile')"
+                        @click="navigateTo('/settings/profile')"
                         :class="[
                             'flex h-13 w-16 flex-col items-center justify-center rounded-xl transition-colors',
                             isActive('/settings')
@@ -127,30 +153,104 @@
             </div>
 
             <!-- Bottom Employee Status & Power / Home -->
-            <div class="flex flex-col items-center space-y-2">
+            <div class="flex shrink-0 flex-col items-center space-y-2">
                 <LocaleSwitcher compact />
 
                 <div
                     v-if="authUser"
                     class="flex w-16 flex-col items-center rounded-xl border border-gray-100 bg-gray-50 px-1 py-1.5 text-center"
-                    :title="`${authUser.name} (${authUser.role})`"
+                    :title="`${authUser.name} (${authRoleLabel})`"
                 >
                     <span class="w-full truncate text-[10px] font-bold text-gray-800">{{ authUser.name }}</span>
-                    <span class="text-[9px] font-semibold text-green-600 uppercase">{{ authUser.role }}</span>
-                    <button
-                        type="button"
-                        @click="logoutPos"
-                        class="mt-1 flex items-center justify-center rounded-md bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-600 hover:bg-red-100"
-                        :title="t('common.logout')"
-                    >
-                        <LogOut class="mr-0.5 h-2.5 w-2.5" />
-                        {{ t('common.logout') }}
-                    </button>
+                    <span class="text-[9px] font-semibold text-green-600 uppercase">{{ authRoleLabel }}</span>
+                    <Dialog :open="showLogoutModal" @update:open="openLogoutModal">
+                        <DialogTrigger as-child>
+                            <button
+                                type="button"
+                                :disabled="loggingOut"
+                                class="mt-1 flex items-center justify-center rounded-md bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-600 hover:bg-red-100"
+                                :title="t('common.logout')"
+                            >
+                                <LogOut class="mr-0.5 h-2.5 w-2.5" />
+                                {{ t('common.logout') }}
+                            </button>
+                        </DialogTrigger>
+                        <DialogContent
+                            hide-close
+                            class="flex max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-3xl border-0 bg-white p-0 shadow-2xl sm:max-w-2xl"
+                            overlay-class="bg-black/55 backdrop-blur-xs"
+                            @escape-key-down.prevent
+                            @interact-outside.prevent
+                        >
+                            <DialogHeader class="flex-row items-center justify-between border-b border-gray-100 px-5 py-4 text-left">
+                                <DialogTitle class="text-base leading-6 font-extrabold text-gray-900">
+                                    Saladay
+                                </DialogTitle>
+                                <DialogDescription class="sr-only">{{ t('auth.confirmCashLogout') }}</DialogDescription>
+                                <span v-if="cashSession && !countResult" class="rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-800">
+                                    {{ t('auth.openCashSession') }}
+                                </span>
+                            </DialogHeader>
+                            <form class="min-h-0 flex-1 space-y-4 overflow-y-auto p-5" @submit.prevent="logoutPos">
+                                <p v-if="loadingCashTotal" role="status" class="text-xs text-gray-700">{{ t('common.loading') }}</p>
+                                <p v-else-if="cashTotalFailed" role="alert" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+                                    {{ t('auth.cashTotalFailed') }}
+                                </p>
+                                <template v-if="!loadingCashTotal && !cashTotalFailed">
+                                    <CashCountResult v-if="countResult" :result="countResult" />
+                                    <CashSessionSummary
+                                        v-else-if="cashSession"
+                                        :register-name="cashSession.register_name"
+                                        :opened-at="cashSession.opened_at"
+                                        :opening-float="cashSession.opening_float"
+                                    />
+                                    <p v-else role="status" class="rounded-xl bg-gray-50 p-3 text-xs text-gray-700">{{ t('auth.noOpenCashSession') }}</p>
+                                    <div v-if="cashSession && !countResult" class="space-y-3 rounded-xl border border-gray-200 p-3">
+                                        <CashAmountInput
+                                            v-model="countedCash"
+                                            :label="t('auth.countedCash')"
+                                            :disabled="loggingOut"
+                                        />
+                                        <p class="text-xs text-gray-600">{{ t('auth.countedCashHint') }}</p>
+                                        <CashAmountInput
+                                            v-model="countedCard"
+                                            :label="t('auth.countedCard')"
+                                            :disabled="loggingOut"
+                                            :autofocus="false"
+                                        />
+                                        <p class="text-xs text-gray-600">{{ t('auth.countedCardHint') }}</p>
+                                    </div>
+                                </template>
+                                <p v-if="submissionError" role="alert" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+                                    {{ t(submissionError) }}
+                                </p>
+                                <DialogFooter>
+                                    <button
+                                        v-if="cashTotalFailed"
+                                        type="button"
+                                        :disabled="loggingOut"
+                                        class="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-50"
+                                        @click="loadCashSession"
+                                    >
+                                        {{ t('auth.retryCashTotal') }}
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        class="w-full rounded-xl bg-green-700 py-2.5 text-sm font-bold text-white hover:bg-green-800 disabled:opacity-50"
+                                        :disabled="loadingCashTotal || cashTotalFailed || loggingOut || (cashSession !== null && !countResult && !validAmounts)"
+                                    >
+                                        {{ loggingOut ? t('common.loading') : t(cashSession && !countResult ? 'auth.validateCount' : 'common.logout') }}
+                                    </button>
+                                </DialogFooter>
+                            </form>
+                        </DialogContent>
+                    </Dialog>
                 </div>
 
                 <button
+                    v-if="!isCashier"
                     type="button"
-                    @click="navigateProtected('/')"
+                    @click="navigateTo('/')"
                     class="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600 transition-colors hover:bg-green-100"
                     :title="t('pos.home')"
                     :aria-label="t('pos.home')"
@@ -160,94 +260,69 @@
             </div>
         </aside>
 
+        <Dialog v-model:open="showRegisterOverview">
+            <DialogContent class="max-h-[90vh] gap-0 overflow-y-auto rounded-3xl border-0 bg-white p-0 text-gray-900 shadow-2xl sm:max-w-sm" overlay-class="bg-black/50 backdrop-blur-xs">
+                <DialogHeader class="border-b border-gray-100 px-5 py-4 text-left">
+                    <DialogTitle class="text-base font-extrabold text-gray-900">{{ t('nav.register') }}</DialogTitle>
+                    <DialogDescription aria-live="polite" class="text-sm text-gray-600">
+                        <span
+                            v-if="cashSession && !loadingCashTotal && !cashTotalFailed"
+                            class="inline-flex rounded-full bg-green-50 px-2 py-1 text-xs font-semibold text-green-800"
+                        >
+                            {{ t('auth.openCashSession') }}
+                        </span>
+                        <template v-else>
+                            {{ loadingCashTotal ? t('common.loading') : cashTotalFailed ? t('auth.cashTotalFailed') : t('auth.noOpenCashSession') }}
+                        </template>
+                    </DialogDescription>
+                </DialogHeader>
+                <CashSessionSummary
+                    v-if="cashSession && !loadingCashTotal && !cashTotalFailed"
+                    class="p-5"
+                    :register-name="cashSession.register_name"
+                    :opened-at="cashSession.opened_at"
+                    :opening-float="cashSession.opening_float"
+                />
+                <button
+                    v-if="cashTotalFailed"
+                    type="button"
+                    class="m-5 rounded-xl border border-gray-200 p-2 text-sm font-semibold"
+                    @click="loadCashSession"
+                >
+                    {{ t('auth.retryCashTotal') }}
+                </button>
+                <Link
+                    v-if="!cashSession && !loadingCashTotal && !cashTotalFailed"
+                    href="/customer-order?ouvrir-caisse=1"
+                    class="m-5 rounded-xl bg-green-700 p-2 text-center text-sm font-semibold text-white"
+                    @click="showRegisterOverview = false"
+                >
+                    {{ t('auth.openCashRegister') }}
+                </Link>
+            </DialogContent>
+        </Dialog>
+
         <!-- Main Content Area -->
         <div :class="['flex h-full min-w-0 flex-1 flex-col', scrollable ? 'overflow-y-auto' : 'overflow-hidden']">
             <slot />
         </div>
 
-        <!-- 6-Digit Sidebar PIN Modal -->
-        <div v-if="showNavPinModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="closeNavPinModal"></div>
-            <div class="relative z-10 w-full max-w-xs rounded-3xl bg-white p-5 shadow-2xl">
-                <div class="mb-4 flex items-center justify-between">
-                    <div class="flex items-center space-x-2">
-                        <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-green-50 text-green-600">
-                            <Lock class="h-4 w-4" />
-                        </div>
-                        <h3 class="text-base font-bold text-gray-900">Code PIN Requis</h3>
-                    </div>
-                    <button
-                        type="button"
-                        @click="closeNavPinModal"
-                        class="flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600"
-                    >
-                        <X class="h-4 w-4" />
-                    </button>
-                </div>
-
-                <div class="mb-3 flex justify-center space-x-2 py-2">
-                    <div
-                        v-for="i in 6"
-                        :key="i"
-                        :class="[
-                            'flex h-10 w-9 items-center justify-center rounded-xl border-2 text-lg font-bold transition-all',
-                            navPinInput.length >= i
-                                ? 'border-green-600 bg-green-50 text-green-700'
-                                : 'border-gray-200 bg-gray-50 text-gray-300',
-                        ]"
-                    >
-                        {{ navPinInput.length >= i ? '•' : '' }}
-                    </div>
-                </div>
-
-                <p v-if="navPinError" class="mb-3 text-center text-xs font-semibold text-red-500">
-                    {{ navPinError }}
-                </p>
-
-                <div class="grid grid-cols-3 gap-2">
-                    <button
-                        v-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9']"
-                        :key="key"
-                        type="button"
-                        @click="pressNavPinKey(key)"
-                        class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-lg font-bold text-gray-900 transition-all hover:bg-gray-50 active:scale-95"
-                    >
-                        {{ key }}
-                    </button>
-                    <button
-                        type="button"
-                        @click="navPinInput = ''; navPinError = ''"
-                        class="flex h-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-xs font-bold text-red-600 transition-all hover:bg-red-100 active:scale-95"
-                    >
-                        Clear
-                    </button>
-                    <button
-                        type="button"
-                        @click="pressNavPinKey('0')"
-                        class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-white text-lg font-bold text-gray-900 transition-all hover:bg-gray-50 active:scale-95"
-                    >
-                        0
-                    </button>
-                    <button
-                        type="button"
-                        @click="navPinInput = navPinInput.slice(0, -1)"
-                        class="flex h-12 items-center justify-center rounded-2xl border border-gray-200 bg-gray-100 text-gray-700 transition-all hover:bg-gray-200 active:scale-95"
-                    >
-                        <Delete class="h-5 w-5" />
-                    </button>
-                </div>
-            </div>
-        </div>
     </div>
 </template>
 
 <script setup lang="ts">
 import LocaleSwitcher from '@/components/LocaleSwitcher.vue';
+import CashAmountInput from '@/components/CashAmountInput.vue';
+import CashCountResult from '@/components/CashCountResult.vue';
+import CashSessionSummary from '@/components/CashSessionSummary.vue';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useLocale } from '@/composables/useLocale';
+import { ticketClockHeaders } from '@/lib/ticket-clock';
+import { isCashAmount, normalizeCountedCash, type CashCount } from '@/types/cash-count';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { BarChart3, Boxes, Delete, FileText, Gift, Lock, LogOut, Package, Power, Settings, ShoppingCart, TicketPercent, X } from 'lucide-vue-next';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { ArrowDownUp, BarChart3, Boxes, ChartNoAxesCombined, ChefHat, FileText, Gift, LogOut, Package, Power, Settings, TicketPercent, Users, Wallet, X } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 
 const { t } = useLocale();
 
@@ -260,91 +335,124 @@ withDefaults(
     },
 );
 
+const sectionLinks = [
+    { section: 'kitchen', icon: ChefHat },
+    { section: 'expenses', icon: ArrowDownUp },
+    { section: 'customers', icon: Users },
+    { section: 'loyalty', icon: Gift },
+];
+
 const page = usePage();
 const authUser = computed(() => (page.props.auth as any)?.user ?? null);
-const showNavPinModal = ref(false);
-const pendingUrl = ref('');
-const navPinInput = ref('');
-const navPinError = ref('');
+const isCashier = computed(() => authUser.value?.role === 'cashier');
+const authRoleLabel = computed(() => {
+    switch (authUser.value?.role) {
+        case 'cashier':
+            return t('auth.roleCashier');
+        case 'manager':
+            return t('auth.roleManager');
+        case 'admin':
+            return t('auth.roleAdmin');
+        default:
+            return authUser.value?.role ?? '';
+    }
+});
+const showLogoutModal = ref(false);
+const showRegisterOverview = ref(false);
+const loadingCashTotal = ref(false);
+const cashTotalFailed = ref(false);
+type OpenCashSession = { session_id: number; opening_float: number; register_name: string | null; opened_at: string };
+const cashSession = ref<OpenCashSession | null>(null);
+const countResult = ref<CashCount | null>(null);
+const countedCash = ref('');
+const countedCard = ref('');
+const loggingOut = ref(false);
+const submissionError = ref('');
+const validAmounts = computed(() => isCashAmount(normalizeCountedCash(countedCash.value)) && isCashAmount(normalizeCountedCash(countedCard.value)));
+
 
 const isActive = (prefix: string) => {
     const url = page.url || '';
+    if (prefix === '/') return url.split('?')[0] === '/';
     if (prefix === '/orders') {
         return url === '/orders' || url.startsWith('/orders?') || url.startsWith('/orders/');
     }
     return url.startsWith(prefix);
 };
 
-const navigateProtected = (url: string) => {
-    if (isActive(url)) return;
-    pendingUrl.value = url;
-    navPinInput.value = '';
-    navPinError.value = '';
-    showNavPinModal.value = true;
+const navigateTo = (url: string) => {
+    if (!isActive(url)) router.visit(url);
 };
 
-const closeNavPinModal = () => {
-    showNavPinModal.value = false;
-    pendingUrl.value = '';
-    navPinInput.value = '';
-    navPinError.value = '';
+const loadCashSession = async () => {
+    loadingCashTotal.value = true;
+    cashTotalFailed.value = false;
+    try {
+        const { data } = await axios.get<OpenCashSession | { session_id: null }>('/pos/shifts/total');
+        if (data.session_id !== cashSession.value?.session_id) {
+            countedCash.value = '';
+            countedCard.value = '';
+        }
+        cashSession.value = data.session_id === null ? null : data;
+    } catch {
+        cashTotalFailed.value = true;
+    } finally {
+        loadingCashTotal.value = false;
+    }
+};
+
+const openRegisterOverview = () => {
+    showRegisterOverview.value = true;
+    void loadCashSession();
+};
+
+const openLogoutModal = (open: boolean) => {
+    if (!open || showLogoutModal.value) return;
+    showLogoutModal.value = true;
+    submissionError.value = '';
+    void loadCashSession();
 };
 
 const logoutPos = async () => {
+    if (loggingOut.value || loadingCashTotal.value || cashTotalFailed.value) return;
+    loggingOut.value = true;
+    submissionError.value = '';
+    const session = cashSession.value;
     try {
+        if (session && !countResult.value) {
+            if (!validAmounts.value) return;
+            const { data } = await axios.post<CashCount>('/pos/shifts/close', {
+                session_id: session.session_id,
+                closing_cash_counted: normalizeCountedCash(countedCash.value),
+                closing_card_counted: normalizeCountedCash(countedCard.value),
+            }, { headers: ticketClockHeaders() });
+            countResult.value = data;
+            return;
+        }
         await axios.post('/pos/logout');
-    } finally {
         router.visit('/customer-order', { preserveState: false });
-    }
-};
-
-const verifyAndNavigate = (pin: string) => {
-    axios
-        .post('/customer-order/verify-pin', { pin })
-        .then((res) => {
-            if (res.data.success) {
-                const target = pendingUrl.value;
-                closeNavPinModal();
-                router.visit(target);
-            } else {
-                navPinError.value = res.data.message || 'Code PIN incorrect';
-                navPinInput.value = '';
+    } catch (error) {
+        if (axios.isAxiosError(error)) {
+            const validation = error.response?.data?.errors;
+            const countError = validation?.closing_cash_counted?.[0] ?? validation?.closing_card_counted?.[0];
+            if (countError) {
+                submissionError.value = countError;
+                return;
             }
-        })
-        .catch((err: any) => {
-            navPinError.value = err.response?.data?.message || 'Code PIN incorrect';
-            navPinInput.value = '';
-        });
-};
-
-const pressNavPinKey = (key: string) => {
-    if (navPinInput.value.length >= 6) return;
-    navPinError.value = '';
-    navPinInput.value += key;
-    if (navPinInput.value.length === 6) {
-        verifyAndNavigate(navPinInput.value);
+        }
+        if (session && !countResult.value) {
+            try {
+                const { data } = await axios.get<CashCount>(`/pos/shifts/${session.session_id}/result`);
+                countResult.value = data;
+            } catch {
+                submissionError.value = 'auth.closeCashSessionFailed';
+            }
+        } else {
+            submissionError.value = 'auth.logoutFailed';
+        }
+    } finally {
+        loggingOut.value = false;
     }
 };
 
-const handleNavPinKeydown = (event: KeyboardEvent) => {
-    if (!showNavPinModal.value) return;
-    if (event.key >= '0' && event.key <= '9') {
-        event.preventDefault();
-        pressNavPinKey(event.key);
-    } else if (event.key === 'Backspace') {
-        event.preventDefault();
-        navPinInput.value = navPinInput.value.slice(0, -1);
-    } else if (event.key === 'Escape') {
-        event.preventDefault();
-        closeNavPinModal();
-    }
-};
-
-onMounted(() => {
-    window.addEventListener('keydown', handleNavPinKeydown);
-});
-
-onUnmounted(() => {
-    window.removeEventListener('keydown', handleNavPinKeydown);
-});
 </script>

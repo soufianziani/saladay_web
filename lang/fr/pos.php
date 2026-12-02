@@ -2,6 +2,7 @@
 
 return [
     'errors' => [
+        'card_count_required' => 'Saisissez le montant compté sur le terminal bancaire.',
         'unauthenticated' => 'Authentification employé requise pour cette opération.',
         'inactive_account' => 'Ce compte employé est désactivé.',
         'forbidden' => 'Action non autorisée pour votre rôle.',

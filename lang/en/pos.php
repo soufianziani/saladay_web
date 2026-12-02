@@ -2,6 +2,7 @@
 
 return [
     'errors' => [
+        'card_count_required' => 'Enter the amount counted on the card terminal.',
         'unauthenticated' => 'Employee authentication is required for this action.',
         'inactive_account' => 'This employee account is disabled.',
         'forbidden' => 'Action not authorized for your role.',

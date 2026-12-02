@@ -1,2 +1,8 @@
 *
 !.gitignore
+!saladay-drinks/
+saladay-drinks/*
+!saladay-drinks/*.jpg
+!saladay-supplements/
+saladay-supplements/*
+!saladay-supplements/ananas.jpg

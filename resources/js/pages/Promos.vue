@@ -135,6 +135,7 @@
 <script setup lang="ts">
 import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
+import { formatTicketDate } from '@/lib/ticket-clock';
 import axios from 'axios';
 import { Plus, Printer, TicketPercent, Trash2, X } from 'lucide-vue-next';
 import { ref } from 'vue';
@@ -188,10 +189,6 @@ const deletePromo = async (id: string) => {
 };
 
 const printPromoTicket = (promo: Promo) => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const formattedDate = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-
     axios.post('/customer-order/direct-print', {
         items: [{ name: promo.name, quantity: 1, price: Number(promo.price) }],
         subtotal: Number(promo.price),
@@ -199,7 +196,7 @@ const printPromoTicket = (promo: Promo) => {
         total: Number(promo.price),
         amount_received: Number(promo.price),
         change: 0,
-        date: formattedDate,
+        date: formatTicketDate(),
         discount_platform: 'Promo',
     });
 };

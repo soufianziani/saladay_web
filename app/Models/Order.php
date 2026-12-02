@@ -14,6 +14,10 @@ class Order extends Model
     public const STATUS_PENDING = 'pending';
     public const STATUS_COMPLETED = 'complete';
     public const STATUS_CANCELLED = 'cancel';
+    public const PAYMENT_CASH = 'cash';
+    public const PAYMENT_CARD = 'card';
+    public const PAYMENT_PLATFORM = 'platform';
+    public const DISCOUNT_PLATFORMS = ['Canzi', 'Ohay', 'Glovo'];
 
     protected $fillable = [
         'user_id',
@@ -32,6 +36,10 @@ class Order extends Model
         'client_request_id',
         'local_display_time',
         'daily_number',
+        'payment_method',
+        'discount_platform',
+        'platform_commission',
+        'offered_fries_quantity',
         'cancelled_at',
         'cancelled_by_user_id',
         'cancellation_reason',
@@ -40,8 +48,10 @@ class Order extends Model
     protected $casts = [
         'total' => 'decimal:2',
         'discount' => 'decimal:2',
+        'platform_commission' => 'decimal:2',
         'mnt_recu' => 'decimal:2',
         'mnt_rendu' => 'decimal:2',
+        'offered_fries_quantity' => 'integer',
         'cancelled_at' => 'datetime',
     ];
 

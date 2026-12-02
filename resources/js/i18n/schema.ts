@@ -23,6 +23,13 @@ export interface TranslationSchema {
         localeSaveFailed: string;
     };
     nav: {
+        register: string;
+        myRegister: string;
+        reports: string;
+        kitchen: string;
+        expenses: string;
+        customers: string;
+        loyalty: string;
         orders: string;
         personalInvoice: string;
         ordersHistory: string;
@@ -33,6 +40,33 @@ export interface TranslationSchema {
         adminPanel: string;
     };
     auth: {
+        shiftPrintFailed: string;
+        openCashRegister: string;
+        cashKeypad: string;
+        registerName: string;
+        unassignedRegister: string;
+        openedAt: string;
+        validateCount: string;
+        countResult: { balanced: string; shortage: string; surplus: string; mixed: string; card_unverified: string };
+        closeCashSession: string;
+        confirmCashLogout: string;
+        openCashSession: string;
+        openingFloat: string;
+        countedCash: string;
+        countedCashHint: string;
+        countedCard: string;
+        countedCardHint: string;
+        expectedCard: string;
+        cashVariance: string;
+        cardVariance: string;
+        cardNotCounted: string;
+        countedBelowFloat: string;
+        retryCashTotal: string;
+        closeCashSessionFailed: string;
+        cashTotal: string;
+        cashTotalFailed: string;
+        noOpenCashSession: string;
+        logoutFailed: string;
         pinTitle: string;
         selectEmployee: string;
         enterPin: string;
@@ -47,6 +81,10 @@ export interface TranslationSchema {
         roleCashier: string;
     };
     pos: {
+        paymentMethod: string;
+        cashPayment: string;
+        cardPayment: string;
+        confirmCardPayment: string;
         categories: string;
         selectCategory: string;
         selectCategoryHint: string;

@@ -345,6 +345,7 @@
 <script setup lang="ts">
 import { useLocale } from '@/composables/useLocale';
 import PosLayout from '@/layouts/PosLayout.vue';
+import { formatTicketDate } from '@/lib/ticket-clock';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { AlertCircle, Check, LoaderCircle, Minus, Plus, Printer, X, ShoppingCart, FileText, Image } from 'lucide-vue-next';
@@ -636,7 +637,7 @@ const printReceipt = async () => {
               <div class="divider"></div>
 
               <div>
-                <p>Date: ${new Date(receipt.date).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })} ${new Date(receipt.date).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })}</p>
+                <p>Imprimé le : ${formatTicketDate()}</p>
                 <p>Reçu #: REC-${receipt.order_id}</p>
               </div>
 
